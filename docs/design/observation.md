@@ -1,119 +1,68 @@
-# Account observation
+# Reading domains at the registrar
 
-Provider vocabulary stays in each adapter.
-Observation runs on the runtime schedule, with no schedule, sender or routes of its own, and turns no
-processing on.
+For changes to scheduled reads, the saved DNS lists or a registrar's calls a minute. The job that runs them is in
+[background work](../runtime.md).
 
-`ObservationWork` scans immutable accounts directly. Durable turns rotate even when
-an account has a backlog or fails. Each account turn discovers at most 25 holdings and
-claims the oldest due names one at a time. After dispatch, billing and reminders,
-both queues share 30 seconds across accounts to start new groups. Each group keeps its own
-request timeout and saves its result. The last queue to start yields first place next turn. Each claim
-expires after 300 seconds. The two queues stop at 40 reads per account minute. That
-leaves eight background reads at Enom, or eight for search and twelve for checkout at
-NameSilo. When both queues are due, a holding turn gets up to 25 reads and sale facts
-get 15. Either can use all 40 when the other queue is empty. When a sent request
-needs a check, routine work stops at 23 to leave a full 25-read check in the 48.
-A failed read or timeout ends that holding turn. After each backoff the retry
-follows healthy names in order of due time. New worker instances retain
-cursors, due dates, attempts and leases. Holdings use their original account regardless
-of current seller. Spending pauses do not prevent otherwise authorized account reads.
+| To change | Start at | Test |
+| --- | --- | --- |
+| When a domain is read again | `Holding/Observation/HoldingObservationWork`, `HoldingReadRetry` | `tests/observation-test.php` |
+| What a read saves | `DomainObservation`, `ObservationProjection` | `tests/observation-test.php` |
+| The saved DNS, SRV, DS and glue lists | `ObservationRecords`, each registrar's `ObservationReader` | `tests/observation-records-test.php` |
+| Calls a minute | `Registrars/Accounts/AccountReadBudget` | `tests/registrar-down-test.php` |
 
-`DomainObservation` gathers real adapter facts outside transactions and rejects changed
-holding/native/account/settings/evidence stamps before saving encrypted projections.
-Both lock windows defer while a running operation has a live lease or a queued management
-claim exists; background projection saves cannot invalidate in-flight management grants.
-It never invokes financial reconciliation/completion, changes operations, confirms expiry,
-activates services, advances billing anchors, refunds, releases reservations or sends writes.
-Unknown facts remain null. Transfer terminal status is diagnostic only, even with charge facts.
-Missing Enom TransferOrderID has no guessed domain-only recovery.
+## What a read may change
 
-Completion of register/transfer atomically records pending follow-up. An acquisition-key work phase preserves
-exhausted pending history. Three owned, consistent snapshot observations mark it observed, with five-minute
-follow-up spacing; ordinary active refresh is daily. This is observation progress, never fulfillment
-acceptance. Healthy exact transfer Pending has a distinct seven-day/28-read window with six-hour cadence,
-conditional on every required pending-domain/history read succeeding. Original operation poll/resume evidence
-remains untouched. Other unresolved facts stop after five reads. Domain and history reads stop at the first
-failed wire result, including partial logical reads; record families are read one by one (below). Read failures hold immediately. Local admission refusals or
-discarded stale results defer for 60seconds without spending failure tries or resume budget. Internal explicit
-resumes append a safe reason and allow at most 20 per job, preserving the original pending window.
+It saves what the registrar said, encrypted, and nothing else. It never completes a request, confirms an expiry, starts
+a service, moves a billing date, refunds, releases a name or sends a write. What was not read stays null.
 
-Independent durable positions scan actual accounts and due rows for holding,
-paid returns, complimentary closures and transfer timeouts. Each row's position
-commits before owned work; selection does not authorize credit, expiry or a read.
+- Reads run outside transactions. If the domain, account, settings or evidence changed meanwhile, the result is dropped.
+- Both lock windows wait while a request has a live lease or a change is queued, so a read can't spoil its grant.
+- A domain is read at the account it is held in, whatever the registrar for new orders is. Paused sends don't stop it.
+- A later confirmed change overlays the saved list. An older or unclear read never replaces a newer one.
+- Corrections after an order link to it and show as open or confirmed, never as closed by themselves.
 
-Separate management correction operations freeze the original key, generation and named
-section alongside desired input; actual current funding/holding/input checks remain in
-management authority. Appended readback entries retain the same link. Projections report
-unresolved or readback-confirmed-awaiting-review, never automatically closed. The original
-attempt's `corrections` evidence stays as recorded. Confirmed management reads project
-section facts in durable domain readback sequence (including equal-clock/reverse-execution
-requests) and merge known glue hosts; unknown/missing sections are never invented.
+## When
 
-`AccountReadBudget` is an optional per-wire RequestContext port used by both read clients
-and named management reads. Admission is locked on the account. NameSilo publishes its pace: 60
-wires a minute across origins, `/api` with one active request and one-second start spacing,
-`/apibatch` with two active requests.
-Enom publishes no rate. Shoppers and staff there get the account's Calls per minute (600 by default)
-and one place for each 75 of them, at least two; search gets four fifths of both, so cart and checkout
-keep the rest. Background reads have one place and a count of their own, 48 a minute,
-kept as notes beside the leases. They run one at a time because the outage wait counts failed ones in
-a row. They pause for two seconds when a search finds every place taken. One storefront search is one
-place: its lease lasts until shortly after the search deadline while up to six full Checks run at
-once, each charged to the minute as it starts. Each wire
-uses its remaining deadline and at most 25seconds; 30-second leases retain crashed slots.
-Failure releases concurrency but consumes quota. No waiting, network retries or quota refunds.
+- An active domain is read daily. After a registration or transfer, three reads five minutes apart must agree first.
+- A pending transfer that reads cleanly gets seven days or 28 reads, every six hours.
+- A failed read stops that domain's turn. It is tried again after a growing wait, behind healthy names. Other unsettled
+  facts stop after five reads.
+- Our own limits or a dropped result put a read off for 60 seconds and use up no try.
+- **Sync now** asks for one read of an active domain. Scheduled reads that stopped need **Resume sync**, up to twenty
+  times for one job, with a recorded reason. [What staff see](../support.md#when-a-read-stopped).
 
-A correction without a frozen link stays unresolved, and original attempts are never changed. Reads without a
-sequence number sort by time, then ID.
+## Calls a minute
 
-## Initial record inventory
+`AccountReadBudget` counts every call under the account's lock. A failed call stays counted. Nothing waits or retries
+inside it.
 
-The optional `OwnerPorts` on `DomainObservation` injects the accepted named discovery port; absent composition
-does not produce a record inventory. Account-fair work and 25-wire/250-second contexts budget all
-domain and record reads together; the runtime schedule (`Installation/Runtime/Runtime`) runs that work. Enom uses the GetDomainInfo identity, GetHosts, GetDomainSRVHosts, GetDnsSec and
-CheckNSStatus parsers. NameSilo (`Registrars/NameSilo/ObservationReader::discover`) reads
-nameservers, flags, contacts and its complete registered nameserver list (`listRegisteredNameServers`); it reads
-DNS records (`dnsListRecords`) and DS records (`dnsSecListRecords`) on any nameservers, since NameSilo keeps both
-while others answer (measured on OTE). A contact field returned blank is an answer at both registrars: the read is
-finished, and `SavedContacts::missing` names the field to the customer and staff. A field or role left out is not. At both registrars one family's answer says nothing about another: an
-answer we can't use leaves only that family unread, holds the domain with the first such failure, and the other
-families are still read and kept (`ReadFailure::family`). A lost connection, a refused account or a used up budget
-ends the read. CAA records at Enom keep DNS unread until they are gone, so another family's failure, which is retried,
-explains the hold first. Enom cannot list glue hosts; at most 13 known hosts are refreshed in rotating order, with confirmed local history retained as
-partial across unrelated or child-host read failures. A failed record/child read sets an identity-bound
-encrypted `observation.record_hold` with reason/time. Later daily ownership/expiry/drift reads continue but
-skip record discovery. `HoldingObservationWork` and `HoldingReadRetry` decide when a held read runs again: bounded
-automatic retries after provider errors, a wake once repaired account settings verify, and the audited staff resume,
-which restores the retry budget. A complete successful record read clears the hold. Only exact absence removes a
-child host. Enom never claims complete glue discovery.
+- **NameSilo** publishes its pace: 60 a minute over both routes, `/api` one at a time and a second apart, `/apibatch`
+  two at a time. Search and background stop at 48, which leaves 12 for cart and checkout.
+- **Enom** publishes none. Shoppers and staff get the account's **Calls per minute** (600) and one place for each 75, at
+  least two. Search gets four fifths of both. Background reads have their own place and their own 48.
+- Scheduled domain and price reads stop at 40, or at 23 while a sent request needs a check of 25. When both are due a
+  domain turn gets 25 and prices 15.
+- A search holds one place while up to six checks run. Background reads pause two seconds when search finds no place.
+- After calls without any answer the account waits: tests go out after 1, 2, 4 and 8 minutes, then every 10.
 
-Encrypted `observation.records` contains domain/name/provider/account/server/generation,
-provider domain ID, observation time, readback sequence watermark and per-family state.
-Only explicit complete record lists (including positively proven empty) unlock DNS/SRV.
-Unknown/malformed/failed families replace prior completeness; stale identity is discarded.
-Later sequenced management readbacks overlay the observation; older or ambiguous
-reads cannot replace it. Live dispatch still independently verifies the whole-list preimage.
-No billing anchor, confirmed expiry/revision, operation or financial authority changes.
+## The saved DNS lists
 
-A page reads what still matters, whatever the length of the history. A free change that ended
-is kept for History alone, so page checks read only open requests, those that concern money and
-the last auth code email. Above 100 of these the forms stay closed and staff read what to do.
-Staff review stamps skip the same rows on the page and at the save. The saved record lists need
-only the ten changes per action that were confirmed last, because changes to one setting run in
-turn and each reads the whole setting back. Ten cover a staff correction of the contacts, one change
-per role. The time of confirmation counts, not the id: a change put off can end after a later one.
-Child hosts keep their newest read apart. When the last confirmed change of an action is newer than
-the inventory and can't be read, the DNS, SRV and DS lists stay closed until the next complete read. History shows the 100 last changed requests and correction projection caps
-100. These GET checks use no row locks, including credential settings; POST/consume retain the
-ordered locking protocol and read the whole history. Above 50 known child hosts, refresh skips record
-discovery/publication and holds only the record stage for explicit resume. Healthy domain
-observations keep their schedule even after the 20-resume budget is exhausted. It never
-advances a record watermark past omitted child-host evidence. Record quota deferral saves
-successful domain facts and leaves inventory unchanged.
+Only a complete list, or a proved empty one, unlocks editing. The write still compares the registrar's list again.
 
-A wholly failed primary observation leaves the saved inventory and successful fact timestamps intact.
-Separate identity-bound `record_failure` evidence blocks DNS/SRV whole-list forms and owner POSTs;
-it survives staff resume and clears only when new record inventory is saved. The current record hold
-stops discovery until resume, including when the primary failure follows an existing partial-record hold.
-Healthy primary reads with failed record families retain the complete/unknown publication rules above.
+- Each family stands alone. A DNS, SRV, DS or glue answer we can't use leaves only that one unread, and the others are
+  kept. A lost connection, a refused login or an empty budget ends the read.
+- A failed family sets `observation.record_hold` with the reason. Later daily reads go on without records until a retry,
+  repaired settings, **Sync now** or **Resume sync** clears it. A failed main read sets `record_failure` as well, which
+  closes the DNS forms until a new list is saved.
+- NameSilo lists DNS and DS records on any nameservers, and all glue hosts.
+- Enom can't list glue. We refresh up to 13 known hosts in turn and never call that list complete. Above 50 known hosts
+  the record stage stops until staff start it. Only an exact "does not exist" removes one.
+- CAA records at Enom keep the whole DNS list unread until they are gone.
+- A contact field returned blank is an answer, and `SavedContacts::missing` names it. A field left out is not.
+
+## What pages read
+
+Pages read open requests, those about money, the last auth code email and the ten changes per action confirmed last.
+Ended free changes are kept for History, which shows the last 100. Above 100 open or money requests the forms stay
+closed. When the last confirmed change is newer than the saved list and can't be read, the lists close until the next
+complete read. Pages take no locks. A save takes them and reads the whole history.

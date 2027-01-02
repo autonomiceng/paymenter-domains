@@ -11,7 +11,7 @@ final class RequestStatus
     /** key => [label, tone]. A word a domain also shows is DomainStatus's word: one map for the domain head and its requests.
      * Only In progress and Completed belong to requests alone. */
     public const SET = [
-        'awaiting_payment' => DomainStatus::SET['awaiting_payment'], 'action_required' => DomainStatus::SET['action_required'], 'in_progress' => ['In progress', 'info'], 'under_review' => DomainStatus::SET['under_review'],
+        'awaiting_payment' => DomainStatus::SET['awaiting_payment'], 'payment_processing' => DomainStatus::SET['payment_processing'], 'action_required' => DomainStatus::SET['action_required'], 'in_progress' => ['In progress', 'info'], 'under_review' => DomainStatus::SET['under_review'],
         'completed' => ['Completed', 'success'], 'failed' => DomainStatus::SET['failed'], 'cancelled' => DomainStatus::SET['cancelled'],
     ];
     /** The registrar said no. Customers and staff read this same sentence, each with their own next step. */
@@ -75,14 +75,17 @@ final class RequestStatus
     /** Money that reached an early renewal after it closed. Customers and staff read the same words. */
     public static function lateCredit(string $amount): string
     { return 'Paid after this invoice was cancelled. We added '.$amount.' to account credit.'; }
+    /** An unpaid renewal whose payment is on its way. */
+    public const PROCESSING = 'Waiting for the payment to clear. Not sent yet.';
     /** Show only the date that applies to this unpaid invoice. */
-    public static function earlyRenewal(string $due, ?int $closes = null): string
+    public static function earlyRenewal(string $due, ?int $closes = null, bool $closing = false): string
     {
         return $closes === null ? 'Invoice ready. Due '.StaffTime::day($due).'.'
-            : self::earlyCancellation(StaffTime::at($closes));
+            : self::earlyCancellation(StaffTime::at($closes), $closing);
     }
-    public static function earlyCancellation(string $at): string
-    { return 'If unpaid by '.$at.', this early renewal invoice is cancelled.'; }
+    /** For customers and staff. Once the time has passed the invoice still takes payment, so the words lead with that. */
+    public static function earlyCancellation(string $at, bool $closing = false): string
+    { return $closing ? 'This early renewal invoice can still be paid. If unpaid, it will be cancelled soon.' : 'If unpaid by '.$at.', this early renewal invoice is cancelled.'; }
     /** @return array{label:string,tone:string,reason:?string} */
     public static function for(?string $state, ?string $cause = null): array
     {

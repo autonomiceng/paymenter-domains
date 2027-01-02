@@ -67,7 +67,8 @@ final class Reads
     /** An issued Domains request is bound to this invoice. */
     public static function ownsInvoice(int $invoiceId): bool { return Operation::where('invoice_id',$invoiceId)->exists(); }
     /** Open renewal only. last_payment and near describe the renewal deadline enforced by the invoice gate.
-     * early_close_at is when this unpaid invoice can close sooner, in Unix seconds, or null.
+     * early_close_at is when this unpaid invoice can close sooner, in Unix seconds, or null. closing: that time has passed, but the invoice can still be paid.
+     * RequestStatus::earlyCancellation() has the words for both.
      * agreement_id is the saved method its service renews with. */
     public static function renewalPayment(int $invoiceId, int $ownerId): ?array
     {
@@ -76,8 +77,8 @@ final class Reads
         $domain = $op->domain()->nativeOwner($ownerId)->first();
         $now = app(Clock::class)->now();
         if (!$domain || (int)$op->invoice?->user_id !== $ownerId) { return null; }
-        $deadline = DomainStates::requestPaymentDates($op, $domain, $now);
-        if (!$deadline) { return null; }
+        $deadline = DomainStates::requestPayment($op, $domain, $now);
+        if (isset($deadline['why'])) { return null; }
         return ['domain'=>$domain->domain,...$deadline,'near'=>DomainStates::near($deadline['last_payment'],$now),'agreement_id'=>$domain->service?->billing_agreement_id];
     }
 
@@ -98,7 +99,7 @@ final class Reads
         $times = [];
         foreach ($ops as $op) {
             if (!isset($attempts[$op->id])) { continue; }
-            $dates = rescue(static fn() => DomainStates::requestPaymentDates($op, $op->domain, $now, $attempts[$op->id]));
+            $dates = rescue(static fn() => DomainStates::requestPayment($op, $op->domain, $now, $attempts[$op->id]));
             if (isset($dates['early_close_at'])) { $times[(int) $op->invoice_id] = $dates['early_close_at']; }
         }
         return $times;

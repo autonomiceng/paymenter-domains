@@ -1,6 +1,7 @@
 # Wording
 
-One word list for every page. Customers and staff see the same word for the same thing.
+Read this before you write a label, message or mail. One word list for every page:
+customers and staff see the same word for the same thing.
 
 ## Rules
 

@@ -1,180 +1,112 @@
 # Transfers
 
-Transfer availability uses the neutral reader's `availability(Action::Transfer)`: `available=true` means
-transferable, with independent explicit `premium=false`. Enom requires registered 211 plus positive
-Transferable, with premium/platinum/EAP exclusions.
+For changes to domains moving in: the check, the auth code, the send and what ends a transfer. Staff answers for a
+stuck one are in [support decisions](../support.md).
 
-TLDs & pricing decides which TLDs offer transfers. TransferPrecheck checks registrar support. It also requires an annual term, ordinary ASCII identity and a known
-registry schema. Only .us accepts a nonempty schema, using the [registration fields](offer-feeds.md)
-at checkout and dispatch. The uk/ca/eu/ai/de endings stay off (`Registrars/Dispatch/Offers`). The site rule
-`transfer_lock_days` holds both lock periods: default 60, bounds 0–365. Cached receipts retain the observed rules;
-checkout repeats current locking rule reads after the seller/server prefix. No seller change repoints an
-existing transfer.
+| To change | Start at | Test |
+| --- | --- | --- |
+| Whether a name can move | `Transfer/Input/TransferPrecheck`, `Registrars/Dispatch/Offers` | `tests/transfer-precheck-test.php` |
+| The auth code and its deadline | `Transfer/Input/TransferInputs` | `tests/transfer-inputs-test.php` |
+| The nameservers sent | `Transfer/Input/TransferNameservers` | `tests/transfer-dispatch-test.php` |
+| The send | `Transfer/Execution/`, each registrar's `Transfer.php` | `tests/transfer-dispatch-test.php` |
+| Status words | each registrar's `TransferState.php` | `tests/transfer-status-test.php` |
+| Completion and its charge | `ReconciliationEvidence` | `tests/transfer-completion-test.php` |
+| A rejected transfer that was sent | `Transfer/Execution/TransferRejections`, `RefundProof` | `tests/transfer-safety-namesilo-test.php` |
 
-RDAP uses IANA bootstrap, no referrals, bounded HTTPS/DNS safety and a shared neutral request budget/deadline.
-Only the selected domain endpoint 404 proves not registered; bootstrap 404 and lookup failures remain advisory
-unknown. Exactly receive-error 404 survives an unclean close; partial/write/timeout errors and other statuses
-do not. The advisory text promises no credit for possibly-sent provider refusals. A cached receipt is not
-dispatch proof.
+## Before the order
 
-TransferInputs is the owner POST-body service, returning no code/model. Codes preserve 1–512 single-line
-bytes inside encrypted hidden payload only; query parameters, GET, foreign owners, claims, seals, unknown/sent
-evidence and closed states refuse. Errors discard internal exceptions, including captured closure data. Before
-payment codes can change without starting a clock. After verified full native funding, code replacement ends
-at paid_at+30days, at exact UTC seconds. Payment time comes from the earliest native paid audit or unchanged
-successful transactions first covering the complete invoice, never callback time. Datetime offsets are
-retained; raw audit timestamps use Paymenter's configured PHP/database timezone before UTC normalization.
-Missing/edited evidence refuses without inventing a paid clock. The RDAP unknown flag stays in the receipt only. Replay and recovery never reset paid_at. Ordinary
-model edits cannot change codes or payment time.
+- A TLD offers transfers when **TLDs & pricing** says so, the registrar supports it for one year and its registry asks
+  nothing we can't collect. Only .us may ask questions. `Offers` keeps the closed endings.
+- The name must be explicitly transferable and explicitly not premium. At NameSilo a missing premium flag closes it.
+- Both lock periods come from `transfer_lock_days`. Checkout reads the rule again under lock.
+- RDAP answers are advice. Only a 404 from the domain's own endpoint proves that a name is not registered. A failed
+  lookup stays unknown. We follow no referrals.
 
-Contact correction stays held, requires a verified unexpired paid transfer clock, and preserves code,
-registry, nameservers and deadline. Registry edits remain unsupported. Other held reasons, including registry
-404, cannot accept a new code.
+## The auth code
 
-Explicit expireMissingCode(id) retains a transfer-specific definitely-unsent timeout proof and closes the
-local domain/service atomically before invoking `Refunds::creditRejected`. No claim/start/seal/provider/charge/fallback/unknown fact qualifies, including null-valued evidence; a code ever
-retained prevents the automatic timeout return. Current signed full-invoice funding and the exact native own line
-are rechecked for each return or retry. A card share goes back to its original card payment and any other share
-becomes account credit (`ReceiptReturns::reserve`). The return and its record commit together, once; a failed
-return keeps the rejection for the bounded retry. Reservations/invoices/payments remain; paid transfer reservations cannot
-release before the account-credit marker commits, so competing checkout cannot remove the identity required by
-a later credit retry. Only that transfer service cancels; unrelated cancellations never block it. No
-reservation release is a refund signal. Contact/audit payload is retained under the contact and refund retention rules; no code
-exists on a timeout.
+- The owner sends it by POST. It is kept encrypted, 1 to 512 bytes on one line, and never returned, logged or shown.
+- It can change until payment, and then for 30 days from the payment time, to the second. That time comes from the
+  first native paid record that covers the whole invoice, never from a callback. Missing evidence refuses the change.
+- After a claim, a seal or a send it can no longer change.
+- A paid order whose code never came closes at the deadline only with proof that nothing was ever started or sent. Then
+  the money goes back once: a card share to the card, the rest as account credit (`ReceiptReturns::reserve`). A code
+  that was ever saved rules this automatic return out. The name stays reserved until the credit is recorded.
+- The only other automatic return needs exact proof that the request ended before its seal (`OperationTerminalProof`).
+- A contact can be corrected after the deadline only when a valid code was saved before it. The request stays held for
+  staff. It queues nothing, moves no deadline and opens no other field (`TransferInputs::contactsEditable`).
+- A request held for another reason, a registry 404 included, accepts no new code.
 
-## Dispatch and observation
+## Nameservers
 
-TransferProtocol marks the transfer action on the one-use transport. A
-registration permission, descriptor, profile handle or saved seal grants no transfer
-send. The bound bridge requires the exact TransferPreflight/features/acceptance and
-NameSilo profile service. Both protocols send one transfer write, with no retries or
-ancillary mutations. Enom TP_CreateOrder retains PreConfig=0, Lock=1, Renew=0,
-UseCreditCard=no and all four frozen contact roles; custom DNS/privacy are held.
-NameSilo transferDomain uses a fresh non-default four-role profile, explicit privacy
-and auto_renew=0, required external nameservers and opaque encoded auth bytes.
+A transfer to NameSilo must name them, or NameSilo sets its own. `TransferNameservers` saves the registry's RDAP list on
+the order before the first claim. Until there is one we ask every 15 minutes, and the customer may name them. At the
+code deadline the order waits for staff. The customer's own list wins. An ending without public RDAP always asks. The
+list sent is kept in the attempt's `transfer_admission`. Enom keeps the current ones and is sent none.
 
-The nameservers are the registry's RDAP list. `TransferNameservers` saves it on the order before the first claim, and
-an order is claimed only with a list NameSilo takes. Until then we read again at most every 15 minutes and setup lets the
-customer name them; at the input cutoff the order gets the staff hold. After the claim a usable answer from a
-later read replaces the saved list, and a failed one doesn't. The list sent is saved in the attempt's
-`transfer_admission`. The customer's own list is in the payload and wins. An ending without public RDAP always asks.
-Enom keeps the nameservers by itself and is sent none.
+## The send
 
-Paid waiting transfers with complete inputs can be explicitly executed. The
-original verified paid_at must exist; saved codes remain usable after the
-edit cutoff. Missing codes remain editable, without an attempt or account write-slot reservation. Two unlocked fresh
-provider/RDAP observations precede the seal; current funding, setup, transfer support and lock
-settings, acceptance, account and immutable desired state are rechecked under the
-ordered financial prefix at seal and consumption. Transfer budgets allow 12 requests (including two profile calls and the
-initial RDAP bootstrap) within the same 300-second execution/360-second lease;
-every exchange remains capped at 25seconds and the actual remaining deadline.
+- Two fresh reads come before the seal. Funding, setup, settings, acceptance and the account are checked again at the
+  seal and at the send. There is one transfer write, never a retry.
+- Enom's `TP_CreateOrder` gets all four contacts, the lock on and renewal off. NameSilo's `transferDomain` gets a fresh
+  contact, explicit privacy and `auto_renew=0`.
+- The seal keeps the price, the lock rules and the expiry either read saw. When nobody could read the expiry it stays
+  null, with `rdap_unchecked`.
+- A registration makes at most ten registrar requests and a transfer twelve, of 25 seconds each. The last must end 270
+  seconds after the start, which leaves 30 to save its answer. Sealing needs 25 of those left.
+- A 404 from the registry before the seal holds the order as `transfer_not_registered`, for staff to refund.
 
-The original seal stores immutable transfer_admission: explicit premium=false, name/year/cost, observed lock
-rules, base_expiry and rdap_unchecked. A date that either fresh read saw is kept. Missing RDAP expiry stays null,
-with explicit unchecked provenance, and permits advisory dispatch. A known date must be extended by exactly the term.
-With a sealed null, completion takes the registrar's expiry when every other check passes, the charge is exactly the
-authorized one and the expiry is at least the term after the order was processed (`ReconciliationEvidence::yearAdded`,
-also used by `RenewalAuthority`). The old date stays null and the domain's history says that the added year wasn't checked. NameSilo's explicit availability premium=0
-is independent ordinary-name proof; missing premium remains closed, regardless of account prices or Active
-status.
+## Completion
 
-Enom observation accepts only a single original TransferOrderID and exact domain.
-Header 3/detail 5 completes; header 2 or 3 plus an enumerated source failed detail rejects
-(Enom TEST closed cancelled orders as 3 with 27; the other failures under 3 are unmeasured);
-source pending header/detail pairs (including draft 5/detail 100) remain pending.
-Contradictory, missing, multi-domain, wrong-ID and unknown states remain unresolved.
-TransferOrderID never becomes billing OrderID. An independently accepted encrypted
-`domains_history_acceptance_transfer` contract (`*_transfer_v1`) must prove complete
-USD history, lag and retention. Exactly one successful order for this domain, action and
-year, account ownership and full added-year expiry (calendar clamp) are required together.
-Enom may bill at the send or when the transfer finishes days later, in a local time whose
-zone is not known, so its order may be dated anywhere from the send until the read (-12h/+14h)
-and must cost exactly what we authorized. An expiry on the order must agree with owned
-readback; an order without one still counts, one we can't read doesn't. The auth code an order
-can carry is dropped by the reply parser. When no single order qualifies, staff record its number
-from Enom's order list. That order may have cost something else, and what it cost becomes the
-actual charge. Everything else must still hold in Enom's own records, or the number isn't saved.
-Completion atomically records actual charge, native active/null expiry, confirmed revision and the transfer billing anchor consumed by renewal billing and admission. Original
-ordinary acquisition proof remains available after later renewal anchors advance;
-NameSilo renewal Cost remains closed if that proof or matching actual cost is absent.
+A status word, a charge or an expiry alone never completes a transfer. All of these must agree:
 
-Completed/Failed/Active strings, charge or owned expiry alone still cannot complete. Fallback 301/302
-acknowledgements remain unresolved and never trigger replay.
+- The domain is active in our account and, at NameSilo, auto-renew is off and privacy is as we asked.
+- Exactly one USD charge fits this domain, action and year, in an accepted history.
+- The expiry moved by exactly one calendar year from the date saved before the send. Without a saved date, the charge
+  must be exactly what we authorized and the expiry at least a year after the order was processed
+  (`ReconciliationEvidence::yearAdded`). History then says that the added year was not checked.
 
-A fresh domain-endpoint 404 retains transfer_not_registered before sealing; generic terminal encoding and code
-replacement stay closed for this staff disposition. Only exact definitely-unsent pre-seal terminal proof
-encoded through OperationTerminalProof, or the missing-code timeout, qualifies for a return without staff review.
-A sent transfer that finally failed keeps its reservation and an unresolved financial alert; a registrar status
-alone never starts a return. Its exit is a reviewed staff answer (`TransferRejections`): staff with
-`admin.domains.manage` and `admin.invoices.update` record the registrar's confirmation that this exact transfer
-is finally rejected (Enom order reference, or NameSilo rejected status) with the final USD charge and registrar
-refund. The request closes as `transfer_fee_absorbed` with the absorbed fee as its actual cost. Once Enom reports that
-exact TransferOrderID completed, also in the check that first finds a lost number, neither the answer nor
-`RefundProof` accepts a rejection. NameSilo's status names only the domain, so a reviewed case may still explain a
-completion left by an older transfer.
-`RefundProof::purchaseReturn` accepts only that matching answer, and a staff-reviewed `creditRejected` then
-returns the payment as above. Five covered observations and audited bounded resume remain the reconciliation policy.
+Completion saves the charge, expiry and billing anchor in one step. NameSilo later renews the domain only while that
+proof and its actual charge are there. Checks stop after five polls
+(`OperationReconciliation::POLL_LIMIT`), raise an alert, and staff may restart them up to twenty times.
 
+### Enom
 
-### Operational gates
+- Order status 3 with detail 5 is complete. Status 2 or 3 with a listed failure is rejected. Listed pending pairs stay
+  pending. Anything else is unresolved.
+- A TransferOrderID is never a billing order number. Enom may bill at the send or days later, in a local time it doesn't
+  name. So the order may be dated from 12 hours before the send to 14 hours after the read, and must cost exactly what
+  we authorized. An expiry on the order must agree with ours. An order without one still counts, one we can't read
+  doesn't.
+- When no single order fits, staff record the number from Enom's list. Its cost may differ and becomes the actual
+  charge. Everything else must still hold in Enom's records.
+- If the reply was lost, `TP_GetOrdersByDomain` looks the order up by name. `TransferState::sentOrder` takes it only
+  when it is the one order dated from 5 seconds before to 30 seconds after the send. `TP_GetOrder` must confirm it, and
+  no other request may hold the number. No match proves nothing: the alert stays, and nothing is sent or refunded.
+- An order made by hand with the same login, for the same name and in those seconds, looks the same as ours.
 
-A normal matching Pending uses up the five-poll cap (`OperationReconciliation::POLL_LIMIT`) and raises an unresolved
-staff alert; twenty audited resumes bound lifetime observation.
+### NameSilo
 
-A sent Enom transfer without its TransferOrderID is looked up by name (`TP_GetOrdersByDomain`) in its normal checks,
-if it was let out at all (`grant_consumed_at`). `TransferState::sentOrder` takes an order only when it is the one row
-dated from 5 seconds before to 30 seconds after that moment, under our login, and the count matches the rows. Its age
-is the reply's time minus `orderdate`, so Enom's missing zone does not matter. Enom stamps the reply somewhere between
-our asking and its answer, so both ends must fit; if one doesn't, nothing is saved and the next check asks again.
-`TP_GetOrder` must then show that order with our one domain, type 1, the same date and a known status, and no other
-request for the name may hold the number. The number is saved once as `found_reply` evidence; the unknown reply's own
-row stays, and every reader then sees the found one as the reply. No order found, or an unclear answer, proves
-nothing: the usual alert stays, nothing is sent again and nothing is refunded. An order made by hand under the same
-login, for the same name and in those seconds can't be told from ours if ours never arrived.
+`checkTransferStatus` has 28 known words, matched exactly: 9 pending, 1 that may be complete, 5 that need action, 10
+rejected and 3 unknown on purpose. The list comes from the
+[official WHMCS module](https://github.com/namesilo/whmcs/blob/5afe3fa4657e9c6d28235f73035eaff7b4ebc53b/namesilo.php)
+and NameSilo has not confirmed it.
 
-A job may run 300 seconds (`Jobs/RunOperation`). Two separate limits apply inside it. A registration makes at most ten
-registrar requests and a transfer twelve, each of at most 25 seconds. The last request must end 270 seconds after the
-order's execution starts, counted before its claim locks, which leaves up to 30 seconds to save its answer under the
-domain and operation locks; seal and send need 25 of those 270 seconds left.
+- `Wait Authorization Code` needs the owner's code. `Domain is Private` needs privacy off at the current registrar.
+  Those and a wrong code or a locked domain wait as `transfer_needs_action` with an alert. They allow no new code or
+  refund.
+- `Transfer Timed Out`, `Time Out` and `Transfer price changed` stay unknown, because nobody confirmed what they cost.
+- `Transfer Completed` only starts the checks above. A status `expiration` must agree with `getDomainInfo`.
+- Fallback replies 301 and 302 stay unresolved and are never repeated.
 
-Sent rejections keep their reservation; the payment exit is the reviewed staff answer above. Rejected status
-combined with owned readback or any charge candidate remains uncertain with a contradiction alert, never terminal.
+## When a sent transfer fails
 
+A rejection keeps its reservation and an alert, and no status starts a refund by itself. Staff with
+`admin.domains.manage` and `admin.invoices.update` record the registrar's confirmation that this exact transfer was
+finally rejected, with the charge and any refund. The request closes as `transfer_fee_absorbed`, and the payment goes
+back through the same single return.
 
-## NameSilo terminal vocabulary
-
-Provenance: [official WHMCS module namesilo.php](https://github.com/namesilo/whmcs/blob/5afe3fa4657e9c6d28235f73035eaff7b4ebc53b/namesilo.php),
-commit `5afe3fa4657e9c6d28235f73035eaff7b4ebc53b`, TransferSync.
-Facts only, no code copied. NameSilo has not confirmed the final status list.
-
-The NameSilo transfer status list (account popup) supplies 28 exact
-strings (`Registrars/NameSilo/TransferState`): 9 pending, 1 completion candidate, 5 needs-action,
-10 rejected and 3 deliberately unknown. `Transfer Completed` remains only a candidate.
-`Wait Authorization Code` requires the owner to supply an authorization code;
-`Domain is Private` requires disabling privacy or WHOIS masking at the current registrar.
-Both use the `transfer_needs_action` wait (the sent transfer stays pending) and staff alert, alongside
-missing/incorrect codes and locked domains. `Transfer Timed Out`, `Time Out` and
-`Transfer price changed` retain uncertainty and a staff alert because finality and charge
-outcomes are unconfirmed. Case/space variants, empty, null and other strings remain unknown.
-Needs-action holds remain observable without granting code edits, replay or refunds;
-owned readback or any charge candidate instead retains uncertainty with a contradiction alert.
-Sent rejection retains reservation/financial uncertainty; owned readback or any charge
-candidate contradicts rejection and retains uncertainty/alert without a terminal marker.
-
-Completion requires exact Active account readback, auto-renew off and frozen expected privacy (dispatch's
-default off is frozen in transfer_admission), one accepted original-window USD transfer charge under the
-no-ID history completeness/lag/retention/timezone rules, and exactly one full calendar year from the immutable
-pre-send expiry. Optional status `expiration` must be a valid date agreeing with getDomainInfo; malformed or
-conflicting evidence stays unresolved with an alert. an attempt without its original sealed proof keeps Cost.
-
-
-Late contact correction preserves the code-entry cutoff. A paid, definitely-unsent contact hold
-may use audited owner/staff readmission after that cutoff only with a valid code and an
-owner-input `code_saved_at` stamp strictly before the original deadline. Missing/unverifiable
-stamps fail closed. The original payment,
-registry, funding and attempt facts stay frozen. Readmission stays held for staff review;
-it never reopens code/setup entry, queues a transfer or changes the staff-release cutoff.
-
-Late corrected transfers remain held under the staff-release cutoff. The
-owner copy makes no continuation promise; staff see that release is unavailable
-and can review account credit using the funding and unsent proof.
+- A rejected status beside an owned domain or a charge is a contradiction. It stays uncertain with an alert.
+- Once Enom reports that TransferOrderID complete, neither the answer nor `RefundProof` accepts a rejection.
+- NameSilo's status names only the domain, so an older transfer may explain a completion. A reviewed case may still
+  close.
+- Recovery commands at NameSilo are not built, and a registrar refund needs its support.

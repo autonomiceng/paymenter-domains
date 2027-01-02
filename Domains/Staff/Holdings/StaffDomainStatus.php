@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus, State};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
@@ -27,7 +27,7 @@ final class StaffDomainStatus
     private const TRANSFERRING = 'Transfer in progress.';
     private const RENEWING = 'Renewal in progress.';
     /** Steps that wait on the customer or on work already running. Every other step is a job for staff. */
-    private const WAITING = [TransferChecks::AUTO_TRANSFER,self::UNPAID, self::NO_CODE, self::NO_SETUP, self::REGISTERING, self::TRANSFERRING];
+    private const WAITING = [TransferChecks::AUTO_TRANSFER,self::UNPAID, RequestStatus::PROCESSING, self::NO_CODE, self::NO_SETUP, self::REGISTERING, self::TRANSFERRING];
     private const CHECK = 'Check the domain.';
     /** The status already says that the expiry is missing. */
     public const NO_EXPIRY = 'Check the domain at the registrar.';
@@ -53,6 +53,8 @@ final class StaffDomainStatus
             // An unreviewed charge is money staff still owe a decision on, so it outlives the registrar work.
             $alerts = array_values(array_filter($alerts, static fn (array $alert) => ($alert['money'] ?? false) || !in_array($alert['code'], self::DEPARTED_STEPS, true)));
         }
+        $paying = $release === null && $state === 'awaiting_payment' && $op && Labels::paymentProcessing($op);
+        if ($paying) { $shared = [...$shared, 'key' => 'payment_processing', 'label' => State::PaymentProcessing->label(), 'reason' => null]; }
         $daily = $op && in_array($state, Domain::PENDING, true) && BalanceRetries::waitingForDailyLimit($op);
         if ($daily) {
             // The order resumes on its own only while requests are on. The count already has the account.
@@ -67,6 +69,7 @@ final class StaffDomainStatus
             $request = null;
         } else {
             [$step, $specific, $request] = self::resolve($state, $d, $op, $accounts, $release);
+            if ($paying && $step === self::UNPAID) { $step = RequestStatus::PROCESSING; }
             $act = $step !== null && !in_array($step, self::WAITING, true);
         }
         $named = null;
@@ -178,7 +181,7 @@ final class StaffDomainStatus
             if ($release !== null) { return [null, null, false]; }
             if ($paid = RequestFacts::paidWaiting($op, $accounts)) { return [$paid, null, false]; }
             $label = Labels::requestStatus($op);
-            return [$label['reason'], null, false, $label['early_invoice']['id'] ?? null];
+            return [$label['reason'], null, false, $label['open_invoice']['id'] ?? null];
         }
         return match (true) {
             $op->state === 'uncertain' && RegistrarCheck::ahead($op, app(Clock::class)->now()->getTimestamp()) => [self::RENEWING, null, false],

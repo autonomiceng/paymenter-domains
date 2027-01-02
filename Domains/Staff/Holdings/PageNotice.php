@@ -90,7 +90,7 @@ final class PageNotice
     /** During contact verification a failed reminder stays beside its review action on Auto-renew. */
     private function reminderOnRow(): bool
     { return isset($this->status['owner'])&&in_array($this->status['alert'],['template_failed','reminder_failed'],true); }
-    public function state(): State { return State::forKey((string)($this->status['key']??''))??State::UnderReview; }
+    public function state(): State { return DomainDecisions::state($this->status); }
     private function suspected(): bool { return DomainNote::suspected($this->d)===true; }
     public function late(): bool { return !DomainDecisions::ended($this->d)&&$this->records['notice']!==null; }
     /** A read that stopped. Its notice stands in the section of what couldn't be read. */
@@ -178,7 +178,7 @@ final class PageNotice
             if (isset($status['step_invoice'])) {
                 $facts=($this->facts)();
                 if ($status['step_invoice']===($facts['Open invoice']['id']??null)
-                    && (isset($facts['Next invoice']['due'])||isset($facts['Open invoice']['early_close_at']))) { return []; }
+                    && (isset($facts['Next invoice']['due'])||isset($facts['Open invoice']['early_close_at'])||($facts['Open invoice']['state']??null)==='processing')) { return []; }
             }
             [$line,$link]=RegistrarRows::line($step,'status_link');
             return $line===null?[]:[[$word,$line,$link]];

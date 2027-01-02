@@ -36,7 +36,7 @@ reviews:
         may use production constants the code matches (the IANA bootstrap URL, Enom default nameservers and
         registrar API endpoints). CI workflows and their docs may name the public services they use,
         such as the mirror.gcr.io registry mirror. Glue fixtures use public addresses because glue refuses documentation ranges.
-        Apply the stored-schema policy in docs/release-runbook.md (Stored-schema changes before production)
+        Apply the stored-schema policy in docs/release-runbook.md (Schema steps after launch)
         when reviewing schema changes and retained-state conversion requirements.
     - path: "Domains/**"
       instructions: |

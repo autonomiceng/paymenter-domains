@@ -115,7 +115,7 @@ final class RenewalReminders
             // Nothing asks for a payment the invoice page refuses now, or one already on its way. The notices ICANN requires still go out.
             if($offset===null||DomainStates::renewalHold($op,$d,$now)!==null||DomainStateInputs::processing($l['transactions'],$invoice)){return null;}
             $deadline = DomainStates::paymentDates($op, $d, $now, static fn() => RenewalCycles::canRetireUnpaid($op, $l));
-            if (isset($deadline['early_close_at']) && $deadline['early_close_at'] <= $now->getTimestamp()) { return null; }
+            if ($deadline['closing']) { return null; }
             $limit = StripeGateway::customerTime($invoice, $deadline['last_payment']);
             $failed=(InvoiceMoney::latestAttempts($l['transactions'])[$invoice->id]??null)===InvoiceTransactionStatus::Failed;
             $collection=isset($op->policy['renewal_auto_pay']) ? rescue(fn()=>DomainStates::collection($invoice,$d->service)) : null;

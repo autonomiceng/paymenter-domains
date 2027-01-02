@@ -1,6 +1,7 @@
 # Runtime layout
 
-Where code belongs under `Domains/`. Namespaces follow folders from `Paymenter\Extensions\Servers\Domains`.
+Read this before you add or move a class under `Domains/`. Which page explains each area is in
+[AGENTS.md](../../AGENTS.md#guides-by-change). Namespaces follow folders from `Paymenter\Extensions\Servers\Domains`.
 
 ## Choosing a folder
 
@@ -34,42 +35,12 @@ go in `Data/`.
   classes may move but not change name.
 - `scripts/build.py` packs a top folder only when `Domains.php`, `Admin/` or a folder they reach names it.
 - A host panel or theme uses `Domains`, `Registrars/Accounts/ProviderSendGuard`, `Installation/FreshInstallation`,
-  `Support/DemoData`, parts of `Admin/Support/`, `Presentation/`, `Contracts/` and `Data/`, and the methods in the next section.
+  `Support/DemoData`, parts of `Admin/Support/`, `Presentation/`, `Contracts/` and `Data/`, and the methods on the [host
+  page](host-surface.md).
 
 ## What a host panel or theme uses
 
-A host calls these methods and reads the result keys in `tests/host-surface-test.php`. Change a method or key only with
-its callers, and keep this list and that test together.
-
-| Class | Methods |
-|---|---|
-| `Storefront/Storefront` | `typedDomain`, `endings`, `check`, `transferForRegistered`, `offer`, `termFacts`, `checkoutPlans`, `registrationConfig` |
-| `Presentation/TermChoice` | `years`, `cartTotal`, `cartSaving`, `renewal` |
-| `Presentation/TermFacts` | `registrationSaving` |
-| `Holding/Customer/NativePresenter` | `service`, `services`, `invoice`, `invoiceServices`, `closedOrder`, `invoiceOutcome`, `invoiceHistory` |
-| `Presentation/DomainPage` | the constant `EXPIRY_PENDING`: what stands beside an expiry while a paid renewal is under way |
-| `Registration/Checkout/PayCheck` | `stop` (at Pay), `held`, `heldAmong` (for a page or a list: read our own records, close nothing) |
-| `Money/Returns/StaffRefund` | `quote`, `decide` |
-| `Money/Native/InvoiceTotals` | `noteRefusal`: why staff can add no credit or debit note now, or null. The save refuses with the same words |
-| `Storefront/Checkout/CartNotice` | `priceMissing`: some domain line has no price, so show no totals. `clear`: call it after changing a cart line. It drops the last message, but `priceMissing` stays true until those lines leave the cart or a check gets their price |
-| `Contracts/DomainChanges` | `preview`, `submit` and `status` for [checked changes](management.md#checked-changes) by the owner or staff. `statuses` looks up a page for the owner. `Contracts/ChangeReason::next` gives the next step. |
-| `Contracts/DnsChanges` | `preview`, `submit` and `status` for [one DNS change approved by the owner](management.md#dns-changes-from-another-extension) |
-| `Contracts/Reads` | `requests`: whether the request of a failed job completed, and when. `staffServiceStatuses`: the staff status of domain services, and with `notes` the short note the Domains list shows. `staffServiceNotice`: the words of its domain page’s notice, with the link that settles it. `needsStaff`: what staff must do at a registrar account, and whether its calls of the day stopped domain search. `flaggedDomains`: the domains staff must act on, each once, with what is wrong and the requests that wait. `autoPayPaused`: whether only a payment pause keeps Auto Pay from a renewal invoice. `earlyRenewal`: the domain and expiry of an unpaid renewal its owner ordered early. `plannedRenewals`: the owner's next unissued bills and card days by domain id |
-| `Catalogue/Publication/PolicyEndings` | `parse` |
-| `Presentation/StaffTime` | `at` reads the config `domains.display_zone`: a callable that returns the zone this reader sees times in, or null for the site's. Due days and cutoffs stay on `domains.time_zone` |
-| `Management/Contacts/PhoneNumber` | `read`: the `number` and `extension` of a typed phone, or the `refusal` to show. `callingCodes`. A phone saved to the account keeps its extension in the property `phone_ext`, as `+1.2065550100 ext 123`: it counts only while `phone` is that number |
-| `Storefront/Checkout/CartLineRemoving` | an event, sent before the search removes cart line `line`: a host that offers Undo keeps the line then |
-
-A theme can also draw the domain search with `@include('domains::storefront.search-field')`: once per page, with no
-arguments, where the `domains.domains.search` route is registered. It is empty while nothing is for sale.
-
-`invoiceOutcome` serves the Paid mail: it reads the owner's USD invoice after commit, before any return is recorded, and
-calls no registrar or gateway and writes nothing. Its `lines` are only that owner's Domains lines closed unsent; null means
-none, or the payment covered only the invoice's other lines. Each line's `kind` is why it closed:
-`acquisition_cancelled_unpaid`, `renewal_cancelled_unpaid` or `renewal_funds_expired`, and the invoice's own `kind` is
-`mixed` when they differ. `money` is `pending` while any return is unrecorded, unfinished or unreadable, then `returned`,
-`credit`, or `mixed` when some went back to the payment method and some became credit. `amount` is the recorded return,
-null until there is one, so it can stand beside `pending`: neither is a refund promise.
+The methods and result keys are on [their own page](host-surface.md), checked by `tests/host-surface-test.php`.
 
 ## Feature folders
 
@@ -127,13 +98,14 @@ null until there is one, so it can stand beside `pending`: neither is a refund p
 ## Shared folders
 
 - `Admin/`: Filament pages and resources. `Admin/Actions/` holds dialogs and buttons. `Admin/Support/` holds only page
-  parts, table and form setup and styles; a class that reads facts or decides access goes in `Staff/` or `Catalogue/Staff/`.
-  `Admin/CustomerPage/` holds the panels Domains adds to the native customer page.
+  parts, table and form setup and styles; a class that reads facts or decides access goes in `Staff/` or
+  `Catalogue/Staff/`. `Admin/CustomerPage/` holds the panels Domains adds to the native customer page.
 - `Data/`: value types with no single owner, such as money, account binding, registrar evidence and request context.
 - `Contracts/`: interfaces implemented by another folder or by tests.
 - `Presentation/`: customer and staff view values. New ones take their facts as arguments instead of querying.
 - `Dns/`: resolvers, resolver settings and neutral DNS types.
-- `Support/`: the clock, demo data, the fresh transaction helper, one page's shared account reads and the log of unexpected errors. Nothing about domains.
+- `Support/`: the clock, demo data, the fresh transaction helper, one page's shared account reads and the log of
+  unexpected errors. Nothing about domains.
 - `Http/`, `Jobs/`, `Mail/`, `Console/`, `Models/`, `Policies/`, `routes/`, `database/`: Laravel roles.
 - `resources/views/`: `admin/` staff pages, `storefront/` search and cart, `management/` the owner's domain page and
   forms, `components/` Blade components, `partials/` parts used by more than one of these.

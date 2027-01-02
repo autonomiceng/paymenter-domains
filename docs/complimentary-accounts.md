@@ -1,11 +1,31 @@
-# Complimentary domain accounts
+# Free domains for a customer
 
-Staff with `admin.domains.fund` see a **Complimentary domains** toggle under Email verified in the native customer form. It shows the setting in force. Changing it opens a confirm that shows the last change (who, when, reason) and needs a reason; Cancel puts the toggle back. Like the registrar cost approval, a confirm applies only over the setting it showed: if someone changes it after the confirm opens, the confirm refuses and the toggle returns to the stored setting. The setting keeps the latest change (who, when, reason), and each funded term keeps its own copy of the grant it used. Every change also appears in the customer's native Audit Log with its reason, through the auditing package's public custom event; when native auditing is off, no listener handles the custom event, or the customer model is not auditable, only the latest change remains. The native customer row is unchanged and the toggle is not part of the form's save. It is added through Filament's public field configuration only (`Toggle::configureUsing` and the Email verified field's `belowContent`), scoped to the customer editor, and shows no amounts. The form belongs to the resource, so a store page that replaces the editor with a subclass shows the toggle too.
+For staff who let a customer order domains without paying, and for changes to how that is billed. Tests:
+`tests/complimentary-*-test.php`. Code: `Domains/Money/Complimentary/`.
 
-The setting applies to new registrations, transfers and renewal terms. Domain checkout lines become zero; hosting keeps its normal native charges. Each domain term retains its own account authorization and registrar cost ceiling. Turning the setting off restores standard pricing for new terms and leaves issued terms funded. The separate staff **Complimentary renewal** action still covers one renewal only. Its dialog links to the customer's toggle for staff who may change it.
+## Turning it on
 
-Registrar price increases stop before spending. The domain page shows the quoted and usual cost in red. Staff with domain cost, management and funding permissions can approve that exact quote with a reason. Staff without cost access see only that approval is needed. Approval retains the original claim and requires fresh registrar checks; it never bypasses premium, ownership, processing, prior-outcome or provider acceptance safeguards.
+Staff with `admin.domains.fund` see **Complimentary domains** under Email verified on the customer's page. It saves by
+itself, apart from the form, and needs a reason. A change made meanwhile by someone else is refused. Each change is in
+the customer's Audit Log while that is on. Only the latest is kept otherwise.
 
-Each account-funded term has one native Paid $0 invoice, with no payment transaction or native Paid event. Until the registrar confirms the actual charge, its invoice contains a zero-priced order line and claims no actual registrar charge. Confirmation replaces it with the domain/action/term at the registrar charge and a matching negative **Complimentary** line. The two lines total zero and contribute no revenue. Native invoices display USD cents; the operation retains the exact provider charge. Receipt lines and Paid status cannot be changed through ordinary model writes. Payments on the receipt are recorded. After accounting for gateway refunds and disputes, recovery returns the remaining available amount once as account credit. Repeated invoice or confirmation delivery does not create another term or discount.
+It covers new registrations, transfers and renewals. Hosting in the same order is charged as usual. Turning it off
+brings prices back for new terms. Issued terms stay free. **Complimentary renewal** on a domain covers one renewal only.
 
-Staff and customer domain pages label the account setting; the staff domain list filters by domain funding.
+## What it never skips
+
+Each term keeps its own permission and registrar cost limit. When the cost is higher the request stops before spending.
+Staff with the cost, management and funding permissions can approve that exact quote with a reason. That doesn't skip
+any check of ownership, premium price, earlier sends or the registrar's acceptance.
+
+## The invoice
+
+A free term has one native **Paid** invoice of $0, without a payment or Paid event. At first it has a zero line and
+claims no cost. When the registrar confirms the charge, that line shows it, and a **Complimentary** line takes it off
+again. The total stays zero. The invoice shows cents and the request keeps the exact charge. These lines can't be
+edited.
+
+A payment made on it anyway is returned once as account credit, after gateway refunds and disputes. Repeated events
+create no second term.
+
+The toggle uses only Filament's public field setup on the customer editor (`Toggle::configureUsing`, `belowContent`).

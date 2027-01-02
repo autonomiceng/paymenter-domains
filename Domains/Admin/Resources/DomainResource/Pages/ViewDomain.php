@@ -471,7 +471,7 @@ class ViewDomain extends RecordDetailPage
         $this->pageNotices=[];
         if (($closes=$this->facts()['Open invoice']['early_close_at']??null)!==null) {
             // Only the customer can pay, so the state is calm for staff.
-            $this->pageNotices[]=Row::notice('early-renewal',Value::state(State::Unpaid,Reader::Staff,RequestStatus::earlyCancellation(StaffTime::at($closes))));
+            $this->pageNotices[]=Row::notice('early-renewal',Value::state(State::Unpaid,Reader::Staff,RequestStatus::earlyCancellation(StaffTime::at($closes),$this->facts()['Open invoice']['closing'])));
         }
         if ($lead) { $this->pageNotices[]=$lead; }
         if ($suspected && isset($notices['Registration'])) { $notices['Registration']->target(); }

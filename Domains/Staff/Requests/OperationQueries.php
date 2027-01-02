@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
+use App\Enums\InvoiceTransactionStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
@@ -65,15 +66,12 @@ final class OperationQueries
         return [$automatic, $delayed, $staff, $queued];
     }
 
-    /** Read the unpaid invoice proof once per staff page, only for rows that can show an early date. */
-    public static function loadEarlyRenewals(iterable $rows): void
+    /** Read unpaid invoices once per staff page: each one's payments, and the closing proof only for rows that can show an early date. */
+    public static function loadUnpaid(iterable $rows): void
     {
-        $early = new \Illuminate\Database\Eloquent\Collection();
-        foreach ($rows as $op) {
-            if ($op instanceof Operation && $op->safe_code === null && RenewalCycles::early($op) !== null && $op->invoice?->status === 'pending') {
-                $early->push($op);
-            }
-        }
+        $unpaid = (new \Illuminate\Database\Eloquent\Collection($rows))->filter(static fn($op) => $op instanceof Operation && $op->safe_code === null && $op->state === 'waiting');
+        $unpaid->loadMissing('invoice.transactions');
+        $early = $unpaid->filter(static fn(Operation $op) => RenewalCycles::early($op) !== null && $op->invoice?->status === 'pending');
         if ($early->isEmpty()) { return; }
         $early->loadMissing(['domain.service', 'invoice.items', 'invoice.transactions']);
         $attempts = RenewalAttempt::loaded($early);
@@ -99,23 +97,32 @@ final class OperationQueries
         $query->orWhere(function($q)use($automatic,$delayed,$staff,$queued,$in,$keys,$ordersOff):void {
         $q->whereIntegerNotInRaw('domains_operations.id',[...$automatic,...$delayed,...$staff,...$queued])->where(function($q) use ($in,$keys,$ordersOff) {
             if (in_array('on_hold',$keys,true)) { $q->orWhere(fn($held)=>self::heldAcquisition($held,$ordersOff)); }
-            $q->orWhere(function($q) use ($in,$ordersOff) {
-            $q->whereNot(fn($held)=>self::heldAcquisition($held,$ordersOff))->where(function($q) use ($in,$ordersOff) {
+            $paying=in_array('payment_processing',$keys,true);
+            $q->orWhere(function($q) use ($in,$paying,$ordersOff) {
+            $q->whereNot(fn($held)=>self::heldAcquisition($held,$ordersOff))->where(function($q) use ($in,$paying,$ordersOff) {
             // Matches nothing until a state matches. An empty group would be dropped and match every request.
             $q->whereRaw('0 = 1');
             foreach (array_keys(RequestStatus::STATES) as $state) {
                 if (!$in($state)) { continue; }
                 $q->orWhere(function($q) use ($state,$ordersOff) {
                     $q->where('state',$state);
+                    if ($state==='waiting') { $q->whereNot(fn($q)=>self::paymentProcessing($q)); }
                     foreach (RequestStatus::READS_AS as $rule) { if ($rule[0]===$state) { $q->whereNot(fn($q)=>self::readsAs($q,$rule,$ordersOff)); } }
                 });
             }
+            if ($paying) { $q->orWhere(fn($q)=>self::paymentProcessing($q->where('state','waiting'))); }
             foreach (RequestStatus::READS_AS as $as=>$rule) { if ($in($as)) { $q->orWhere(fn($q)=>self::readsAs($q,$rule,$ordersOff)); } }
             });
             });
         });
         });
         });
+    }
+    /** SQL form of Labels::paymentProcessing for a waiting request. */
+    private static function paymentProcessing(Builder $q): Builder
+    {
+        return $q->whereNull('safe_code')->whereExists(fn($paid)=>$paid->selectRaw('1')->from('invoices')->join('invoice_transactions','invoice_transactions.invoice_id','=','invoices.id')
+            ->whereColumn('invoices.id','domains_operations.invoice_id')->where('invoices.status','pending')->where('invoice_transactions.status',InvoiceTransactionStatus::Processing->value));
     }
     /** SQL form of RequestFacts::heldAcquisition, including queued registrations stopped by Orders off and transfers staff held. */
     private static function heldAcquisition(Builder $q, array $ordersOff): Builder

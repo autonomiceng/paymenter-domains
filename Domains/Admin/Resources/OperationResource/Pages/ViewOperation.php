@@ -213,8 +213,8 @@ class ViewOperation extends RecordDetailPage
         if (!$invoiceUrl && isset($notice['invoice_fallback'])) { $notice['title']=$notice['invoice_fallback']; }
         // The Refund row below already says what an approved refund became.
         if ($op->safe_code==='refund_approved'&&$grants->costs&&isset($facts['refund'])) { $status['reason']=null; }
-        if (!$notice && !$lead && $state===State::Unpaid && isset($status['early_invoice'])) {
-            $day=Fact::day($status['early_invoice']['due']);
+        if (!$notice && !$lead && $state===State::Unpaid && isset($status['open_invoice'])) {
+            $day=Fact::day($status['open_invoice']['due']);
             $payment[]=$day ? Row::make('Due',Value::fact($day)) : RequestRows::notice($status['reason'],null);
             $status['reason']=null;
         }

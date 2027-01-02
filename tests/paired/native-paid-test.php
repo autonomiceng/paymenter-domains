@@ -62,6 +62,8 @@ app(Refunds::class)->refundHeld($staff,$op->id,'customer_cancelled');same($befor
 $outside['status']='failed';$refunds[$outside['id']]=$outside;$deliver('refund.updated',$outside);
 $line=PricingRule::minor($op->amount);$waiver=$line-intdiv(2000*$line,9000);$money=InvoiceMoney::project($bill->fresh());
 same([$waiver,2000+$waiver],[MoneyFacts::waiver($op->fresh())['minor'],array_sum(InvoiceMoney::heldFor($money,$bill->transactions()->where('amount','>',0)->sole()->id))],'After hold clears, adjusted retained invoice debt still caps the share');
+// The invoice also charges for something else, so AE Stripe can name the cancelled line only by the words of its credit note.
+same((int)$op->invoice_item_id,\Paymenter\Extensions\Gateways\AeStripe\DomainsRenewal::cancelledOrder($bill->fresh(),$waiver,$bill->currency_code)?->id,'AE Stripe recognizes the waived line');
 echo "paired case: outstanding outside return and residual share\n";
 
 $deployment=config()->getMany(['domains.enom_identity.environment']);config(['domains.enom_identity.environment'=>'test']);

@@ -1,155 +1,87 @@
-# Native lifecycle
+# Paymenter services and domains
 
-Native Active means the native invoice is paid. Registration, contacts, transfer progress and registrar expiry stay
-Domains facts. There is no fifth native status, no detached acquisition invoice and no credential store of our own.
+For changes that touch a native service, invoice, cancellation or stock. It says what Paymenter does to a domain's
+service and how Domains guards it. Paths under `app/` are in the pinned [Paymenter release](../../paymenter.version).
+They show how Paymenter behaves and are never a runtime version check.
 
-Paths: `D/` is this repository, `P/` is the pinned Paymenter release. A `P/` path is evidence of how Paymenter
-behaves, never a runtime version gate.
+| To change | Start at | Test |
+| --- | --- | --- |
+| What a native write may not do | `Holding/Identity/NativeDomainGuard` | `tests/runtime-lifecycle-test.php` |
+| The empty native expiry | `Holding/Identity/NativeExpiry` | `tests/runtime-lifecycle-test.php` |
+| Cancellation | `Holding/Identity/NativeCancellation` | `tests/renewal-billing-cancellation-test.php` |
+| Closing an unpaid order | `AcquisitionRetirement`, `UnpaidAcquisitionProof` | `tests/acquisition-retirement-returns-test.php` |
+| Who may refund | `RefundProof`, `CreditsRejectedRequests` in `Money/Returns/` | `tests/native-paid-refunds-test.php` |
 
-## Native billing and registrar state
+## Active means paid
 
-Native Active does not prove a registered name, ready contacts, a completed transfer or permission to spend. A paid
-registration can be held and a paid transfer can stay pending for days. Paymenter has four native statuses
-(`P/app/Admin/Resources/ServiceResource.php`). The domain ledger, request evidence and confirmed registrar expiry
-decide; acquisition reconciliation sets owned active, expiry, revision and billing anchor together
-(`D/Domains/Operations/Reconciliation/AcquisitionSettlement.php`). Funding needs the whole invoice's current net
-succeeded payments and frozen identity, whatever the native status (`D/Domains/Money/Native/InvoiceFunding.php`). A
-native status or callback never grants a registrar send.
+A native **Active** service is paid. It proves no registration, contact, transfer or permission to spend. The domain
+ledger, request evidence and confirmed registrar expiry decide. Funding needs the whole invoice's settled payments
+(`InvoiceFunding`), whatever the native status says. Domains adds no fifth status and no store of credentials.
 
-Customers see the Domains list and page, contact setup and transfer-code progress. Native service actions show Manage
-domain and Domain status once native Active makes them available (`D/Domains/routes/owned.php`,
-`D/Domains/Holding/Customer/OwnedDomains.php`, `D/Domains/Domains.php`, `P/app/Livewire/Services/Show.php`). Staff use
-Domains → Domains and Registrar requests (`D/Domains/Admin/Resources/DomainResource.php`,
-`D/Domains/Admin/Resources/OperationResource.php`). A native billing label never means registrar completion.
+## When an invoice is paid
 
-## Paid path and wake-ups
+Paymenter's own processor runs after commit and then sends Paid (`app/Observers/InvoiceObserver.php`,
+`app/Services/Invoice/ProcessPaidInvoiceService.php`). A new order's line points at its service. A renewal line points
+at nothing, so paying it neither renews the native service nor reprices a pending upgrade.
 
-Domains binds no paid-invoice processor; the native one runs. `P/app/Observers/InvoiceObserver.php` runs
-ProcessPaidInvoiceService after commit, then emits Paid. Its Service-referenced items call RenewServiceService;
-ServiceUpgrade and Credit siblings keep their native processing (`P/app/Services/Invoice/ProcessPaidInvoiceService.php`).
-Initial acquisition items keep their Service references; renewal items use their own null-reference billing path.
-RenewServiceService queues CreateJob for Pending or UnsuspendJob for Suspended, then calculates expiry, sets Active and
-saves (`P/app/Services/Service/RenewServiceService.php`). The managed expiry observer clears that date before SQL.
-A caller may already have a transaction when the paid handler starts. The activation guard locks the invoices and
-items, then the orders and services in key order, before the domain, operations and payment rows. The guard reads
-these rows again on each save, including after a savepoint rollback. Adoption and funding proofs still require
-the outer transaction.
+- Create and unsuspend only wake waiting work. Suspend and terminate do nothing. None of them creates a debt, releases
+  a hold or repeats a send. The Paid event and the scheduler find the work independently.
+- CreateJob sends the native "Service activated" mail after the wake-up, possibly before the registrar confirms. Running
+  create again may send it twice. Give the shared `new_server_created` template neutral words. That also changes hosting
+  mail.
+- A caller may already be in a transaction. The activation guard locks invoices and items, then orders and services by
+  key, then the domain, requests and payments, and reads them again on each save.
 
-The service save now shares a transaction with repricing pending upgrades. Only items referencing that ServiceUpgrade
-are repriced. A domain renewal has neither a Service nor a ServiceUpgrade reference, so paying it skips both writes.
-Renewal credit follows Paymenter's global "Use credits automatically" setting, as `CronJob::payInvoiceWithCredits` does.
+## The native expiry stays empty
 
-Create and unsuspend only wake eligible work; suspend and terminate do nothing (`D/Domains/Domains.php`). These hooks
-never create an obligation, release a hold, replay a seal or infer success. Service wake-ups select queued or waiting
-requests, not held ones (`D/Domains/Operations/Work/RuntimeWork.php`). The Paid event and the scheduler recover
-independently (`D/Domains/Installation/Runtime/Runtime.php`).
+Every native write of `expires_at` on a managed service becomes null. Paymenter's invoice, suspension and termination
+queries then skip it, which is why Domains keeps its own expiry and renewal billing. Hosting from the same cart keeps
+its own dates.
 
-CreateJob tries once and normally sends the native activation mail after the wake-up; UnsuspendJob sends none
-(`P/app/Jobs/Server/CreateJob.php`, `P/app/Jobs/Server/UnsuspendJob.php`). Its success means a wake-up, not a
-registration. The native "Service activated" mail can therefore arrive before the registrar confirms. Give the shared
-`new_server_created` template neutral words (`P/database/seeders/EmailTemplateSeeder.php`); that also changes hosting
-mail. A repeated manual create may repeat the mail, and the scheduler does not resend a missed one.
+- One write is refused instead: an increment or decrement that carries an expiry. Eloquent sends it to SQL after the
+  event, where it can't be cleared. Don't replace this with a repair after the SQL or a global hook.
+- `php artisan domains:native-expiry` lists services that still have a date, for example after raw SQL. See
+  [the upgrade steps](../release-runbook.md#upgrade).
 
-## Null expiry and the native editor
+## The native editor
 
-On **updating**, every managed native `expires_at` write becomes null, staff edits included
-(`D/Domains/Holding/Identity/NativeExpiry.php`, registered by `NativeDomainGuard::boot` and `NativeIdentity::boot`
-before their own guards). Original and proposed identities are scoped first, so a write cannot escape by changing an
-ID or parent. SQL date comparisons do not select null, so native invoice, suspension and termination queries skip
-these services (`P/app/Console/Commands/CronJob.php`). That is why Domains keeps its own confirmed expiry and renewal
-billing. Cron checks the native expiry before recalculating a recurring coupon or issuing a service invoice.
-A hosting service from the same cart keeps its own expiry and renewal.
+Guards refuse only an unsafe deletion, a change of identity, parent or config, an unsafe cancellation of paid work and
+a price change outside our own writer. The Edit Service page shows a danger notice and stops. Other writers get the
+exception, and so do the Properties and Configs tabs and the bulk delete.
 
-One exception: an instance increment or decrement with non-null expiry extras is refused and logged. Eloquent passes
-those extras to SQL after the updating event, so changing attributes cannot clear them. Paymenter has no numeric
-Service caller. Numeric price extras and numeric ServiceCancellation reassignment are outside the guard for the same
-reason; ordinary cancellation creation and reassignment stay guarded. Do not replace this with post-SQL compensation
-or global interception.
+- The form still asks for an expiry on an Active recurring service. The date is accepted and dropped.
+- Renewal invoices use the TLD price of their issue date. A saved service price never changes by hand.
+- Delete on an Active service runs the terminate step, which does nothing, and logs it before it is refused.
+- Anyone who may edit servers can read the registrar credentials there. That is Paymenter's boundary. When saved
+  credentials no longer match, processing waits until the same account is verified again.
 
-Staff use the native Edit Service page. Scoped model guards refuse only unsafe deletion, identity, parent or config
-changes, unsafe paid in-flight cancellation and price changes outside the engine. A refusal on that page shows a
-danger notice and stops the action with Filament Halt; other writers get the guard's exception. A page-scoped render
-hook (`NativeEditorNotice`) says the service is a domain and links its Domains page. Refusals from the Properties and
-Configs tabs and from the Services list bulk delete still raise the plain guard exception.
+## Stock
 
-The native form still requires an expiry for Active recurring services (`P/app/Admin/Resources/ServiceResource.php`):
-a typed date passes validation and is discarded on update. Native Recalculate Price only edits a draft; saving a
-changed price is refused with the same words as a manual price edit. Renewal prices follow TLD prices: each renewal
-invoice uses the price on its issue date. Every native price change needs an audited Domains transition, even at the
-current retail (`D/Domains/Holding/Identity/NativeDomainGuard.php`). On an Active service, native Delete runs the
-terminate step (a no-op here) and records its audit event before the delete is refused.
+Managed products always have null stock, withdrawn ones included, so a cancellation can't bring an offer back.
+Withdrawing removes the prices for new orders and keeps the product and plan.
 
-[Checked Renew now](management.md#checked-renew-now) uses the native invoice decision, with no
-repair of previous orders. A new invoice is pending and gets neither automatic credit nor Auto Pay
-authority. The regular scheduler finds the same invoice. A previously scheduled payment on a
-reused invoice keeps its original authority.
+## Cancellation
 
-Native server-edit admins can read registrar secrets: Edit Server fills every encrypted setting into form state
-(`P/app/Events/Setting/Retrieved.php`, `P/app/Admin/Resources/ServerResource/Pages/EditServer.php`). That is the
-accepted native boundary; a placeholder is not secrecy. A credential digest that no longer matches holds processing
-until the same account is verified again (`D/Domains/Registrars/Accounts/AccountBindings.php`). Saving a server
-unchanged or renamed keeps the credentials and processing; Edit Server saves only declared options.
+- Unpaid: Paymenter's cron may cancel an old pending order with its invoice, shared hosting included. That alone proves
+  no release or refund. An order closes only with proof that nothing was sent and nothing paid. Partial, processing and
+  late money waits for review.
+- Paid and in flight: an unsafe cancellation is refused before its queued side effects, whoever asks. Paymenter's
+  listener would cancel the service and its invoices and strand the request.
+- Completed: cancelling at the end of the period means "don't renew". It never deletes a registration.
+- A row in `domains_native_intents` is saved before an allowed unpaid write, so payment and claims see it. It is never
+  cleared, because a paused request could still insert.
 
-## Stock, cancellation and money after closure
+Late money can set even a cancelled service Active. Domains records a discrepancy for staff. It never reopens the name
+or credits the excess by itself, and never throws in the paid loop, which would block the other lines of the invoice.
 
-Managed product stock is always null, withdrawn offers included. Withdrawal removes acquisition prices and keeps
-product and plan identities; admission rechecks publication, seller, acceptance, price and eligibility under locks.
-`NativeCatalogue` creates and withdraws products with null stock and `NativeStock` refuses finite stock. Native
-increment and decrement keep SQL null, so a cancellation cannot revive a withdrawn offer.
+## Staff stops
 
-Native unpaid cron may cancel old Pending acquisitions and their pending invoices, a shared hosting invoice included
-(`P/app/Console/Commands/CronJob.php`). Cron saves each invoice through its model. The immediate cancellation listener
-updates pending invoices in bulk without invoice events. A Service after-commit wake and the runtime cursor check
-retirement in both cases. A cancelled native status alone is insufficient proof for release or refund.
-`AcquisitionRetirement` and `UnpaidAcquisitionProof` close an unpaid acquisition only with proof that nothing was
-sent and nothing paid; staff retirement needs a reviewed reason, and automatic retirement also needs native service
-and invoice cancellation. Partial, processing or late money stays for review. An unpaid Pending cancellation becomes
-immediate before native persistence.
+Staff can stop or resume one domain's renewals with a reason. The write rechecks a 15-minute snapshot under lock. Stop
+prevents new invoices. Issued ones stay payable and their renewal is still sent, so hold an unsent request first to
+stop that. Resume may delete only end-of-period cancellations that staff reviewed. Neither changes anything at the
+registrar. After 100 kept entries no more changes are accepted.
 
-Unsafe paid in-flight ServiceCancellation creation and unsafe status changes are refused **before** their queued
-side effects, by locked state and proof, whoever calls. The native immediate listener queues termination and cancels
-the service and pending invoices (`P/app/Listeners/CancellationCreatedListener.php`), while acquisition funding
-refuses cancelled services (`D/Domains/Money/Native/InvoiceFunding.php`); allowing it could strand reconciliation.
-For a completed domain, end-of-period cancellation means **stop future renewal**, never registrar deletion
-(`D/Domains/Renewal/Cycle/DomainBilling.php`). Already-paid obligations keep their evidence-based path.
+## Not supported
 
-A retained intent row (`domains_native_intents`) is committed before an allowed unpaid native write, so payment and
-claim admission see it. It is never cleared automatically or by staff: a paused native request might still insert.
-Missing intent storage refuses only lifecycle writes, with an upgrade message; native payment still sets Active.
-
-Late money can set even a cancelled native service Active; cancelled to Active queues no CreateJob
-(`P/app/Services/Service/RenewServiceService.php`). Domains records a discrepancy for staff, keeps closed requests
-unspendable and never reopens a released name or credits the excess automatically. It never throws in the paid loop,
-which would block hosting and Credit siblings.
-
-Two owners decide refunds: `RefundProof` owns the proof (nothing sent, or after a send the registrar's matched final
-refusal) and `CreditsRejectedRequests` owns credits and payment returns, including which need staff review
-(`D/Domains/Money/Returns/`).
-
-## Unsupported native features
-
-Native gateway subscriptions and billing agreements for domain services, ServiceUpgrade and owner changes are
-unsupported. Null expiry does not make subscriptions work with renewal invoices. Native billing-method writers stay
-exposed (`P/app/Livewire/Services/Show.php`); scoped guards refuse what is unsafe. Catalogue mapping refuses upgrade
-and config links.
-
-## Retained native dates
-
-`php artisan domains:native-expiry` lists managed services that still have a native date; a nonzero exit means some
-remain and nothing changed. With processing paused and workers drained, `--clear` clears them, logs each ID and leaves
-hosting and registrar dates alone. Validate again before restarting workers, and after raw, quiet or bulk maintenance.
-
-## Holding controls
-
-Staff with Manage domain operations and the holding permission can stop or resume renewal of one domain. Each action
-needs a one-line reason, rechecks a 15-minute snapshot under the holding locks and appends encrypted before and after
-evidence; 100 retained entries pause further changes. Stop prevents new paid and complimentary renewals; issued
-debts stay payable and issued obligations keep their path, registrar spending included, so hold an unsent request
-first to stop that. Native end-of-period rows mean the same. Resume may delete only reviewed end-of-period rows.
-Neither action sends a registrar request, deletes a registration or changes registrar auto-renew.
-
-[Checked Auto-renew](management.md#checked-auto-renew) changes the owner's preference. It uses
-the same unpaid retirement as the domain page. The decision rolls back if cancellation or closure
-fails. Only the ordinary page can seek cancellation of an open payment outside the transaction.
-
-Upgrade rules are in [extension conventions](../paymenter-extension-conventions.md#keeping-paymenter-upgradable).
+Native gateway subscriptions, billing agreements made on the service, service upgrades and a change of owner. The empty
+expiry doesn't make them safe. Catalogue mapping refuses upgrade and config links.

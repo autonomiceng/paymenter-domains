@@ -1,10 +1,10 @@
 # Domain imports
 
-Import a domain the customer already holds in your registrar account. Paymenter reuses
-the matching service and any pending import. If the customer needs a service, confirmation
-creates an order and an annual service with the domain. The domain appears on the customer’s
-list. Import sends no email, creates no invoice and makes no change at the registrar.
-If the renewal window is open, normal billing may send the renewal invoice immediately.
+For staff who bring in domains, and the site admin who turns imports on. Import a domain the customer already holds in
+your registrar account. Paymenter reuses the matching service and any pending import. If the customer needs a service,
+confirmation creates an order and an annual service with the domain. The domain appears on the customer’s list. Import
+sends no email, creates no invoice and makes no change at the registrar. If the renewal window is open, normal billing
+may send the renewal invoice immediately.
 
 For NameSilo, check the domain's renewal price in the registrar account. If it is the standard
 price, confirm it during import or later on the domain page. Until then, no renewal invoice
@@ -13,11 +13,12 @@ goes out. The first renewal is for one year. Enom checks the price automatically
 ## Turn on imports
 
 Importing is off by default. There is no panel setting: the server administrator turns it
-on in the site configuration.
+on in the site configuration. Leave it off until you tried it on a private copy of the shop: the import itself, every
+page and theme that shows the domain, and two imports at once. Turning it on sells nothing, sends nothing and chooses no
+registrar for new orders.
 
-1. Check that the site passes the import checks in [Runtime](runtime.md) and
-   [Adoption preview](design/adoption-preview.md): the registrar account, the
-   renewal price, managed DNS and saved records.
+1. Connect the registrar account, sync its prices and check that Domains sells the TLD for a year. The import refuses a
+   domain it can't prove: see [how imports are checked](design/adoption-preview.md).
 2. Let open customer, order and service edits finish.
 3. In the Paymenter site, create `config/domains.php` only if it does not exist.
    Set `'adoption' => ['enabled' => true]` in its returned array, preserving all
@@ -61,15 +62,16 @@ and end its test services, or start with a clean database.
    The new order and service start on that date in the shop’s calendar. Leave it blank
    to record the current time. Order counts follow this date. Renewal dates follow the
    registrar expiry.
-4. Choose **Do not renew** to stop renewal invoices, reminders and renewal requests.
-   An existing stop stays in force. Select **Review import** to check the order date, expiry, price,
-   invoice dates and any warnings. The annual charge includes tax. Complimentary renewals
-   require current funding approval and the same registrar price checks.
+4. Choose **Do not renew** to stop renewal invoices and renewal requests. Expiry notices that ICANN requires still go
+   out while reminders are on and the [schedule](settings.md#staff-settings) keeps their days. An existing stop stays in
+   force. Select **Review import** to check the order date, expiry, price, invoice dates and any warnings. The annual
+   charge includes tax. Complimentary renewals require current funding approval and the same registrar price checks.
 5. Select **Import domain** within two minutes to assign the domain. This checks the registrar again. Changed
    details require a fresh review. **Back** keeps your edits. **Cancel** on the form returns to the list.
    If you lose the reply, look up the name in Domains before trying again.
 
-Renewals use the price in effect when the invoice is made. From the payment due date
-onward, no automatic renewal invoice goes out before expiry, but the owner can still request
-a renewal if Early renewal is on. Check with the customer about renewal.
+Renewals use the price in effect when the invoice is made. An automatic invoice can go out right after the import, even
+after the regular due date, while there is [enough time to pay](settings.md#renewal-invoices). Choose **Do not renew**
+if none should go out. Close to expiry no automatic invoice goes out. The owner can then still request a renewal, up to
+the [last day to order](settings.md#last-day-to-order), if Early renewal is on. Check with the customer about renewal.
 If Late renewal is enabled, an eligible domain can still be billed after expiry.

@@ -44,6 +44,8 @@ OperationSchema::verify();
 // Sealing and spending the grant update the attempt; the claim time stays the writer's own.
 $operation = static fn (string $key): int => (int) DB::table('domains_operations')->insertGetId(['server_id' => 1, 'registrar_key' => 'enom',
     'domain_id' => 1, 'service_id' => 1, 'operation_key' => $key, 'action' => 'renew', 'state' => 'queued']);
+DB::table('domains_domains')->insert(['id' => 1, 'service_id' => 1, 'user_id' => 1, 'server_id' => 1, 'registrar_key' => 'enom', 'account_fingerprint' => 'test', 'domain' => 'ledger.test',
+    'sld' => 'ledger', 'tld' => 'test', 'status' => 'active']);
 $operationId = $operation('mariadb-claim-time');
 $claimedAt = new DateTimeImmutable('2026-01-05T09:30:00+00:00');
 $writer = OperationWriter::at($claimedAt);
@@ -91,6 +93,31 @@ DB::purge('second');
 // The ledger check on MariaDB: clean after the writer, and it finds a step that points at a replaced claim.
 $command = new LedgerCheck; $command->setLaravel(app()); $ledger = new CommandTester($command);
 same(0, $ledger->execute([]), 'The ledger check passes the rows the writer made');
+// A restored copy, loaded as a dump is with foreign key checks off, that lost rows of one table. Every lost parent must fail the check.
+$restored = $database.'_ledger';
+$tables = ['domains_domains', 'domains_operations', OperationSchema::STEPS, OperationSchema::ATTEMPTS, OperationSchema::EVIDENCE];
+$restore = static function (?string $lost) use ($database, $restored, $prefix, $tables, $ledger): array {
+    DB::statement("CREATE DATABASE `$restored`"); DB::statement('SET FOREIGN_KEY_CHECKS = 0');
+    try {
+        DB::statement("USE `$restored`");
+        foreach ($tables as $table) {
+            DB::statement(((array) DB::selectOne("SHOW CREATE TABLE `$database`.`$prefix$table`"))['Create Table']);
+            if ($table !== $lost) { DB::statement("INSERT INTO `$prefix$table` SELECT * FROM `$database`.`$prefix$table`"); }
+        }
+        DB::statement('SET FOREIGN_KEY_CHECKS = 1');
+        $code = $ledger->execute([]);
+        preg_match_all('/^\S.*: (\d+)\r?$/m', $ledger->getDisplay(), $counts);
+        return [$code, array_map(intval(...), $counts[1])];
+    } finally { DB::statement("USE `$database`"); DB::statement('SET FOREIGN_KEY_CHECKS = 1'); DB::statement("DROP DATABASE `$restored`"); }
+};
+DB::table(OperationSchema::EVIDENCE)->insert(['operation_id' => $operationId, 'attempt_id' => $token->attemptId, 'source' => 'local', 'kind' => 'reply',
+    'outcome' => 'unknown', 'authority_key' => hash('sha256', 'restored'), 'evidence' => 'x']);
+same([0, [0, 0, 0, 0, 0, 0]], $restore(null), 'A complete restored copy is clean');
+same([1, [0, 0, 0, 2, 1, 0]], $restore('domains_operations'), 'Steps and evidence that lost their request');
+same([1, [0, 0, 0, 0, 0, 2]], $restore('domains_domains'), 'Requests that lost their domain');
+same([1, [1, 0, 3, 0, 0, 0]], $restore(OperationSchema::STEPS), 'Attempts that lost their step');
+same([1, [1, 2, 0, 0, 0, 0]], $restore(OperationSchema::ATTEMPTS), 'Evidence and steps that lost their attempt');
+DB::table(OperationSchema::EVIDENCE)->where('operation_id', $operationId)->delete();
 DB::table(OperationSchema::STEPS)->where('id', $first->stepId)->update(['current_attempt_id' => $first->attemptId]);
 same(1, $ledger->execute([]), 'The ledger check finds a pointer to a replaced claim');
 foreach ([$operationId, $keyed] as $id) {
@@ -99,6 +126,7 @@ foreach ([$operationId, $keyed] as $id) {
     DB::table(OperationSchema::STEPS)->whereIn('id', $steps)->delete();
     DB::table('domains_operations')->where('id', $id)->delete();
 }
+DB::table('domains_domains')->truncate();
 
 // A staff page asks for 200 domains at once. Most of their history is unrelated to acquiring them.
 // A grouped join can make MariaDB cost the whole history as if every request won its group.

@@ -3,9 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
-use Paymenter\Extensions\Servers\Domains\Presentation\{DsState, RequestStatus, TransferNotice};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DsState, RequestStatus, State, TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\SavedReconciliation;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
@@ -23,16 +23,25 @@ final class Labels
     public static function requestStatus(\Paymenter\Extensions\Servers\Domains\Models\Operation $op, bool $ordersOff=false, ?StaffGrants $grants=null): array
     {
         $status=RequestStatus::for(RequestStatus::readsAs($op->state,$op->safe_code,$ordersOff));
-        if ($op->safe_code===null && ($due=RenewalCycles::early($op))!==null) {
+        if (self::paymentProcessing($op)) {
+            $status=['label'=>State::PaymentProcessing->label(),'tone'=>'info','reason'=>RequestStatus::PROCESSING,'open_invoice'=>['id'=>(int)$op->invoice_id,'due'=>null]];
+        }
+        elseif ($op->safe_code===null && ($due=RenewalCycles::early($op))!==null) {
             // An unreadable registrar observation leaves the invoice's saved due day in place.
-            $dates=$op->domain ? rescue(static fn() => DomainStates::requestPaymentDates($op,$op->domain,app(Clock::class)->now(),$op->listedRenewal)) : null;
-            $closes=$dates['early_close_at']??null;
-            $status['early_invoice']=['id'=>(int)$op->invoice_id,'due'=>$closes===null?$due:null];
-            $status['reason']=RequestStatus::earlyRenewal($due,$closes);
+            $pay=$op->domain ? rescue(static fn() => DomainStates::requestPayment($op,$op->domain,app(Clock::class)->now(),$op->listedRenewal)) : null;
+            $closes=$pay['early_close_at']??null;$why=$pay['why']??null;
+            // A renewal on hold names no day to pay by, so the reason for a waiting payment stands.
+            if (in_array($why,[null,'unread','needs_review'],true)) {
+                $status['open_invoice']=['id'=>(int)$op->invoice_id,'due'=>$closes===null?$due:null];
+                $status['reason']=RequestStatus::earlyRenewal($due,$closes,$pay['closing']??false);
+            }
         }
         if ($op->safe_code!==null && isset(RequestStatus::STATES[$op->state])) { $status['reason']=self::operationReason($op,$grants); }
         return $status;
     }
+    /** The customer's payment was sent and has not cleared. Lists load these payments first (OperationQueries::loadUnpaid). */
+    public static function paymentProcessing(\Paymenter\Extensions\Servers\Domains\Models\Operation $op): bool
+    { return $op->safe_code===null&&$op->state==='waiting'&&$op->invoice?->status==='pending'&&DomainStateInputs::processing($op->invoice->transactions,$op->invoice); }
     public static function action(?string $value): string
     {
         return ['register'=>'Registration','transfer'=>'Transfer','renew'=>'Renewal','nameservers'=>'Nameservers',

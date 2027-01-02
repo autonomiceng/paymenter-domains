@@ -1,55 +1,29 @@
 # Registrar balances
 
-Staff with `admin.domains.view` see balances on **Domains → Settings → Registrars** and on each account's
-page, which also says when the balance was last checked. Balance facts never include credentials or provider response text.
-**Add funds** opens the official registrar site in a new tab. Enom uses its account home
-page because its public refill instructions do not publish a stable refill link.
+For changes to the balance on the Registrars page or the forecast of coming renewals. Tests:
+`tests/registrar-balances-test.php` and `tests/balance-recording-rule-test.php`.
 
-## Reads and storage
+Staff with `admin.domains.view` see it. It never shows credentials or a registrar's reply. **Add funds** opens the
+registrar's own site.
 
-The scheduler attempts one balance read per account every 24 hours. **Check balance**
-allows one attempt per account every 60 seconds. Both use the provider-login wire
-limiter and never wait. Configuration failures consume that attempt's cooldown. A local
-quota refusal preserves the last provider result; a daily attempt becomes eligible again
-after 60 seconds. Spending can remain paused while otherwise authorized reads run.
-Registration, transfer, renewal-admission and Enom management balance reads and staff connection checks also
-record their result, with no extra provider request.
+## Reads
 
-The bound account stores exact decimal balance observations with currency, read time,
-source, attempt time and safe read-error category. Failed reads retain the last verified
-amount and time but hide them from staff. Older completions cannot replace newer
-attempts. Daily and manual claims live with the account read budget.
+- Each account is read once a day. **Check balance** allows one read a minute. Both count as calls and never wait.
+- Registrations, transfers, renewals, Enom changes and connection checks record the balance they read anyway.
+- A failed read hides the amount and keeps the last one. Our own limit keeps the result and tries again in 60 seconds.
+  An older read never replaces a newer one.
 
-## Renewal forecast
+## The forecast
 
-For each current holding, use the **earlier** of the Paymenter renewal due date and the
-confirmed registrar expiry. Before invoicing, the due date comes from the saved billing
-calendar; an issued renewal keeps its invoice due date. If only one date is known, use it.
-If neither date is known, count the renewal as unknown, never as zero. Dates are UTC calendar
-days through day 30 inclusive. An overdue unsent renewal counts as due now, even without
-an open invoice and while registrar expiry is still ahead. Native service expiry is not a registrar expiry.
+It adds up the renewals due in the next 30 days, UTC, day 30 included. Amounts are exact decimals. It is advice and
+allows no invoice or spending.
 
-Count only current, managed holdings with an active native service. A future-only renewal
-stop or native end-of-period cancellation excludes unissued renewals, but already-issued,
-unsent obligations that retain spending authority still count exactly once. Their next
-cycle is excluded while the holding remains stopped. Skip immediate cancellations,
-retained cancellation intents, retired or cancelled holdings, paused renewal spending,
-and renewals already sent or completed. A definitely unsent attempt remains eligible,
-including a sealed attempt with the full validated local prewire-refusal proof.
-Open, issued renewals that have not been sent count even when their dates fall outside
-the 30-day window, including complimentary obligations. A cancelled invoice, retired cycle
-or refunded cycle is excluded, even if the operation still says it is awaiting payment. Account, registrar and authority
-generation must match the holding. The current default seller has no effect.
+- The date is the earlier of the renewal due date and the confirmed expiry. With only one, that one. With neither, the
+  renewal counts as unknown, never as zero.
+- Overdue and issued renewals that were not sent always count, free ones included, whatever their date.
+- Not counted: renewals sent or completed, cancelled, paused or stopped before issue, and domains of another account or
+  generation. A stop leaves an already issued renewal in.
+- The cost must be fresh, in USD and for that exact term. Otherwise it is unknown. A yearly price is never multiplied.
 
-Use a fresh USD wholesale price for the exact renewal term on the holding's account.
-Missing, stale or unsupported costs count as unknown. Do not multiply an annual price to
-invent a missing multi-year quote. The displayed total includes known expected costs;
-the account page says why any renewals are left out. Exact decimal addition and comparison do not
-use floating point.
-A balance below the known total is **Low balance**; an equal one is enough.
-The forecast is advisory and grants no permission to invoice or spend.
-
-A verified low balance opens a durable event before native inbox delivery. A failed
-recipient listing or save retries that episode; the inbox save and recipient event
-key commit together. Only a verified sufficient balance against a complete forecast
-ends the episode. No email is sent.
+A balance below the known total is **Low balance**; equal is enough. Staff get one inbox notice, no mail. A failed
+notice is tried again. Only a balance that covers a complete forecast ends it.

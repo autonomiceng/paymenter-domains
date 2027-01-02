@@ -1,109 +1,80 @@
-# Offer feeds
+# Offers and price feeds
 
-`Registrars/Enom/OfferFeed` and `Registrars/NameSilo/OfferFeed` implement `Catalogue/PricedFeed`; `priceReads()`
-supplies the bounded physical read count without registrar branching.
-The shared account worker invokes them through the checked catalogue routing.
+For changes to what is for sale, at which cost and for how many years. Pricing rules and the staff pages are in
+[prices and sales](staff-settings.md#tld-prices), timings in [settings](../settings.md#price-reads).
 
-Enom reads the suffix list and four reseller price brackets. The
-[Enom API command catalog](https://cp.enom.com/download/APICommandCatalogEnom.pdf#page=474)
-describes `PE_GetRetailPricing`, including registration and renewal rates. Years 1, 2, 5 and 10
-supply annual rates for terms 1, 2–4, 5–9 and 10 respectively. Each enabled action uses its own
-rate times the selected years. Transfer uses the annual bracket only. Retail fields are ignored.
-The same bracket's `resellerpricergp` is saved as the TLD's `restore` cost. No offer sells from it; [RestoreCost](../../Domains/Catalogue/Pricing/RestoreCost.php) turns it into the restore fee.
-NameSilo's API gives no restore price, so its driver holds the costs NameSilo support gave. A shown restore fee always
-includes one year of renewal: NameSilo's costs include it, and Enom's fee adds the TLD's renewal price.
-Explicit non-USD currency, a failed bucket or a failed list read invalidates the run.
-Absent currency follows the Enom USD convention.
+| To change | Start at | Test |
+| --- | --- | --- |
+| What a registrar's price list gives | `OfferFeed` in each registrar's folder | `tests/offer-feed-test.php` |
+| The account's turn, retries and saves | `Catalogue/Feed/OfferWork`, `FeedTurn` | `tests/offer-feed-test.php` |
+| Writing costs and publishing | `OfferMutation`, `PriceWriter` | `tests/offer-feed-test.php` |
+| Registry questions at checkout | `Registration/Checkout/RegistryInputs` | `tests/order-contact-form-test.php` |
+| The quote in the cart and at checkout | `AcquisitionOffers` | `tests/storefront-transfer-test.php` |
 
-After a successful account read, an omitted ending, missing term, zero amount or disabled flag
-withdraws the affected prices. A failed read leaves the last complete list intact. Only positive
-enabled prices supply renewal and transfer terms. The writer
-combines those terms with the separately observed registration limits, registry requirements,
-nameservers and renewal mode. Only Enom metadata reads refresh their 30-day age.
+## Costs
 
-NameSilo TEST and Live use one account [getPrices](https://www.namesilo.com/api-reference/pages?uid=account/get-prices)
-read without the retail flag. Its age applies to both prices and facts. A [quarantined row](catalogue.md)
-withdraws every term. [Registration](https://www.namesilo.com/api-reference/pages?uid=domains/register-domain)
-and [renewal](https://www.namesilo.com/api-reference/pages?uid=domains/renew-domain) accept 1–10 years.
-[Transfer](https://www.namesilo.com/api-reference/pages?uid=domains/transfer-domain) has no years parameter
-and the catalogue offers one year. NameSilo describes [first-year promotions](https://www.namesilo.com/discounts-and-promotions)
-and [subsequent years at renewal rates](https://www.namesilo.com/blog/en/discount-program/why-com-prices-went-up-in-2026-and-how-to-pay-less).
-We estimate a registration at the registration rate plus the renewal rate for each later year,
-and a renewal at its annual rate times years. The API gives no binding prepaid term quote.
-Checkout and the final cost check use the same calculation with current account prices.
+**Enom** gives the suffix list and four reseller brackets
+([`PE_GetRetailPricing`](https://cp.enom.com/download/APICommandCatalogEnom.pdf#page=474)). Years 1, 2, 5 and 10 supply
+the yearly rate for terms of 1, 2 to 4, 5 to 9 and 10 years. A term costs its rate times its years. Transfers use the
+one-year bracket. Retail fields are ignored. A missing currency means USD; another one fails the run.
 
-[NameSilo contact requirements](https://www.namesilo.com/api-reference/pages?uid=contact/contact-add)
-keep .ca and .eu closed. For .us, checkout freezes the nexus and purpose per registration or transfer.
-NameSilo gets both on the new profile and purchase. A mismatched profile blocks purchase.
-[NameSilo transfers](https://www.namesilo.com/api-reference/pages?uid=domains/transfer-domain)
-require the same choices as registrations. Enom [registration attributes](https://cp.enom.com/download/APICommandCatalogEnom.pdf#page=268)
-include the country for [C31 and C32](https://www.cdn.neustar/resources/ebooks/policies/usTLD_Nexus_Codes.pdf#page=2).
-When Enom leaves the country options empty, checkout uses Paymenter's countries except the US.
-[TP_CreateOrder](https://cp.enom.com/download/APICommandCatalogEnom.pdf#page=754) uses new contacts
-(`UseContacts=0`) and the same extended attributes for .us. Neither renewal sends these attributes.
+**NameSilo** gives one account list ([`getPrices`](https://www.namesilo.com/api-reference/pages?uid=account/get-prices))
+without the retail flag, for TEST and Live. Registrations and renewals run 1 to 10 years, transfers one. First-year
+[promotions](https://www.namesilo.com/discounts-and-promotions) don't last, so we estimate a registration as one
+registration year plus renewal years. The API gives no binding quote for a term, and the last cost check uses the same
+sum with current prices.
 
-Checkout groups [Google's secure TLDs](https://support.enom.com/support/solutions/articles/201000065382-google-registry-domain-policies)
-and [.day](https://www.registry.google/policies/registration/day/) in one HTTPS notice before payment.
-[.new](https://www.registry.google/policies/registration/new/) and [.channel](https://www.registry.google/policies/registration/channel/)
-also have use restrictions. The theme must show `domains::cart-notice` above the items,
-or pass it `['registry' => false]` and show `domains::cart-registry` before the order button,
-and submit the `domains::checkout-contact` form. Place order sends the current contact and each
-domain's registry choices directly to checkout. Field guidance does not save anything. Checkout validates
-the whole contact again and updates account details only with separate consent on a successful order.
-An empty schema sends no extra fields. Enom can also specify a single required `<tld>_agree`
-field with one affirmative option and no dependencies. Registration and transfer replay the exact
-option frozen at checkout. Other schemas stay closed. Renewals send no acknowledgement.
+**Restore.** Enom's `resellerpricergp` is saved as the `restore` cost. NameSilo's API has no restore price, so its
+driver holds the costs its support gave. Nothing is sold from either: `RestoreCost` turns it into the fee, which always
+includes one year of renewal.
 
-NameSilo registrations always
-send [nameservers](https://www.namesilo.com/api-reference/pages?uid=domains/register-domain).
-NameSilo documents [manual renewal](https://www.namesilo.com/support/v2/articles/domain-manager/renewing-domains)
-and lists no automatic-only exception in that guidance.
+**Our prices.** Registration retail is the first year plus yearly renewal retail for each later year, each rounded
+before adding. `php artisan domains:price-match --json` lists eligible terms and mismatches with native prices, and
+repairs nothing. A mismatched term stays hidden.
 
-[NameSilo](https://www.namesilo.com/blog/en/domain-names/what-happens-to-io-domains-the-chagos-agreement-and-your-options)
-and [Enom](https://support.enom.com/support/solutions/articles/201000107528--ai-domain-policies)
-require at least two years for .ai registration and renewal. The scheduler
-bills one year at a time. Both catalogues therefore exclude .ai, including its subdomains,
-and billing skips those holdings.
+## When a price is missing
 
-The site rule `price_age_hours` (**Domains → Settings**, **Maximum age of synced prices (hours)**, default 48,
-range 24–168) covers every account. No environment override exists. `Catalogue/CatalogueFreshness` reads it; feeds and normalized bulk-price checks apply
-the same policy to the original observation time. Enom metadata retains its independent lifetime.
-The account feed remains daily, leaving room for one missed run at the default age. A failed feed retries after
-2, 10, 60 and then 360 minutes (`Catalogue/Feed/FeedTurn::backoff`); a feed of more than 5,000 endings, or whose stored list
-with withdrawals passes 8 MiB, is refused (`FeedTurn`). Staff can request an earlier retry with Sync.
-The next price read starts no sooner than one minute after the previous attempt and still requires
-registrar capacity. A request during a price read or while its saved list drains starts no second read.
-Staff can record selling intent while metadata is unknown or expired; the offer stays closed.
-Selected, enabled staff sales request facts after a staff edit and when the bounded account
-rotation finds unknown/expired metadata. Discovery alone never queues the whole catalogue.
-Turning sales off stops those automatic facts reads; original send caps and read-group budgets stay.
-Native price rows survive unavailable offers; the evaluator and admission still refuse purchases.
+- After a successful read, a missing ending or term, a zero price or a disabled flag withdraws that price. A failed read
+  keeps the last complete list.
+- NameSilo's row needs all three prices. One bad price makes every cost of that ending unknown, and the others go on. A
+  bad ending name, or no usable row at all, refuses the whole list. Unknown is never stored as zero or as "no price".
+- Staff see **Cost missing**. The ending is not sold. A domain that renews there keeps its renewal price and raises an
+  `unknown_cost` alert. Issued invoices don't change. The next good row brings the ending back.
+- Only a newer reading replaces a saved one. Native price rows stay, but checkout refuses them.
 
-Registration and one-year transfer checkout automatically re-quote stale daily prices for the
-exact name, action, term and selected account. Customer reads use public catalogue authority;
-price observation ages decide which acquisition/annual renewal costs need a fresh quote. `AcquisitionOffers` applies the current staff pricing rule and rechecks the
-ordinary sale guards with temporary order evidence; neither daily nor native list prices change.
-An unchanged total continues on the same click. A changed total uses the cart review
-notice and next-click confirmation. Unreadable, below-cost and over-ceiling quotes stay blocked.
-Pending invoices recheck expired order quotes without changing frozen amounts or cost ceilings.
+## Registry rules
 
-The account worker (`Catalogue/Feed/OfferWork`) owns queue start/generation, policy selection, daily allowance/headroom and context construction.
-`AccountReadBudget::reserve` atomically reserves a complete local group with one shared account
-lease; `FeedReadBudget` uses its slots without counting again and releases the lease in `finish()`.
-Choose the provider's background restriction via `restricted()`; pass any additional limiter
-for per-wire policy. Keep the transport daily/spend reservations and account/key checks intact.
-After a price read the worker saves the whole list before publishing any price. It publishes
-sold endings and those with their own pricing first, within the shared sweep deadline, saving its progress
-every ten seconds. Later turns resume the saved list without a second registrar read.
-A selling default changes publication only where it changes the actions, registration term
-or cost limit of a selected offer. An unreadable or missing prior revision still needs publication.
-Each account turn reads due sale facts in order until the sweep deadline or the account allowance runs out.
-Reserve each ending's complete group before starting it. An ending that could not start stays due.
-Use a context budget of `priceReads()` and deadline no later than the group lease (calls * 25 + 5
-seconds, minimum 30). Always call `finish()` in `finally`; failed/unused attempts stay charged.
+- `.us` asks for nexus and purpose at checkout, for transfers too. NameSilo gets both on the new contact and the order.
+  Enom gets them as extended attributes, with a country for C31 and C32. Renewals send none.
+- An Enom registry may ask one required agreement (`<tld>_agree`) with one answer. Checkout freezes that answer and
+  sends it unchanged. Any other question keeps the ending closed.
+- `.ca` and `.eu` are closed until we can collect their details. `.ai` is closed because it needs two years and we bill
+  one.
+- [Google's secure
+  endings](https://support.enom.com/support/solutions/articles/201000065382-google-registry-domain-policies) and
+  [.day](https://www.registry.google/policies/registration/day/) share one HTTPS notice before payment.
+  [.new](https://www.registry.google/policies/registration/new/) and
+  [.channel](https://www.registry.google/policies/registration/channel/) have rules on use.
+- A theme must show `domains::cart-notice` above the items, or pass it `['registry' => false]` and show
+  `domains::cart-registry` before the order button. It must submit the `domains::checkout-contact` form.
+- NameSilo registrations always name nameservers.
 
-`FeedRun::prices` buffers all commands and calls the queue's binding/generation guard before and
-after reads. An older overlapping run or rebound account must throw and expose no observations.
-This is not persistence authority: the writer repeats that guard with revision/binding checks under
-the writer's locks, then applies only newer observations. The account worker records withdrawals for missing terms
-before it queues the complete feed. Partial updates leave unrelated terms alone.
+## In the cart and at checkout
+
+A stale daily price is quoted again for the exact name, action, term and account. The same total continues on the same
+click. A changed one shows the cart notice and needs a new click. An unreadable, below-cost or too high quote stays
+blocked. An unpaid invoice checks an expired quote again without changing its amount or cost limit.
+
+The order's contact changes the customer's account details only when the customer asks for it
+(`OrderContact::saveRequested`). A cart that belongs to another signed-in customer is never reused.
+
+## The account's turn
+
+- A price read saves the whole list first. Sold endings and those with their own price are published before the rest,
+  within the shared deadline, and later turns go on from the saved list.
+- A list over 5,000 endings, or a stored list over 8 MiB, is refused.
+- Facts of an ending (terms, registry questions) are read only for what staff sell. Enom's stay good for 30 days.
+- Each ending's calls are reserved as a group of `priceReads()` before it starts. Always call `finish()`. Unused and
+  failed calls stay counted.
+- `FeedRun::prices` checks the account and generation before and after each read, and the writer checks them again under
+  its locks. A rebound account or an older overlapping run saves nothing.

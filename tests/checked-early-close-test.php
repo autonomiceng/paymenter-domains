@@ -232,6 +232,13 @@ DB::rollBack();
 ExtensionHelper::addProcessingPayment($bill, null, $bill->total, '0.00', 'early-renewal-processing');
 same([null, null], [$payment(), $ownerPage()->invoiceLink['pay_by'] ?? null], 'No payment request while a payment is processing');
 same([], $closures([$bill->id]), 'Processing payments have no list deadline');
+same([false, false], [str_contains($reason(), $dueDay), str_contains($reason(), StaffTime::at($close))], 'A payment on its way leaves the request no day to pay by');
+$staffPage(ViewOperation::class, $op->id)->assertSee('Payment processing')->assertDontSee($dueDay);
+same([0, 0], $dates(), 'The staff domain gives no day to pay by either');
+DB::beginTransaction();
+DB::table('domains_domains')->where('id', $domain->id)->update(['provider_expires_at'=>null]);
+same('Waiting for the payment to clear. Not sent yet.', $reason(), 'Nor does it without a registrar expiry');
+DB::rollBack();
 $bill->transactions()->sole()->update(['status'=>'failed']);
 same($single, $closures([$bill->id]), 'The deadline returns after a decline');
 $checkReminder();
@@ -250,6 +257,13 @@ same('billing_changed', $kind->submit($user, $user->id, $domain->id, $ref, $reus
 DB::table($op->getTable())->where('id', $op->id)->update(['created_at'=>$start]);
 $clock->instant = $close;
 same(null, $reminder()['invoice'], 'A required expiry notice stops asking for payment once the sweep can close the invoice');
+DB::beginTransaction();
+$bill->transactions()->delete();
+$past = $ownerPage();
+$words = 'This early renewal invoice can still be paid. If unpaid, it will be cancelled soon.';
+same([$words, $words, 'pay', [0, 0]], [DomainPage::payNotice($past, DomainPage::sheet($past))['text'], $reason(), $past->invoiceLink['action'], $dates()],
+    'Until the sweep runs every page says that paying still works and none names the time that has passed');
+DB::rollBack();
 $ref = bin2hex(random_bytes(32));
 same('invoice_review', $kind->submit($user, $user->id, $domain->id, $ref, $reuse['token'])['reason'], 'The approval expires when the invoice can close');
 same([$op->invoice_id,$close->getTimestamp()], [$reuse['change']['invoice_id'],$reuse['change']['early_close_at']],

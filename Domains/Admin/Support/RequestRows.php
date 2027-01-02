@@ -62,7 +62,7 @@ final class RequestRows
     public static function invoice(?string $name, ?string $state, ?string $sub): Value
     {
         if ($state === 'Refunded' && $name !== null) { return self::text($name, implode('. ', array_filter([$state, $sub]))); }
-        $word = match ($state) { 'Paid' => State::Paid, 'Unpaid' => State::Unpaid, 'Cancelled' => State::Cancelled, default => null };
+        $word = match ($state) { 'Paid' => State::Paid, 'Unpaid' => State::Unpaid, State::PaymentProcessing->label() => State::PaymentProcessing, 'Cancelled' => State::Cancelled, default => null };
         if ($word === null || $name === null) { return self::text($name, $sub); }
         return Value::state($word, Reader::Staff, self::sentence(implode('. ', array_filter([$name, $sub]))));
     }
