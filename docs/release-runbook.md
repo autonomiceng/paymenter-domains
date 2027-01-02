@@ -1,6 +1,7 @@
-# Release, upgrade and restore
+# Release, upgrade and stop
 
-Read this before you build a release, upgrade an installed site or restore one. Settings and their defaults are in
+Read this before you build a release, upgrade an installed site or stop one. To go back to a backup, follow
+[Restore a backup](restore.md). Settings and their defaults are in
 [settings](settings.md). What to do about one stuck order or renewal is in [support decisions](support.md).
 
 Record the commit, archive hash, environment, operator, time and test receipts privately. Keep credentials, contact
@@ -23,17 +24,65 @@ history to force a match.
 
 ### Upgrade
 
-1. Rehearse on a restored copy first.
-2. Turn off **Registrar requests** for every account, stop new work and drain the workers.
-3. Keep a tested backup of the database, the encryption keys and the current ZIP.
-4. Record the [settings](settings.md) in effect for each account. An upgrade keeps saved values.
-5. If the release carries a schema step, follow [its steps](#schema-steps-after-launch) too.
-6. Upload the new ZIP over the installed package. Keep the server records.
-7. [Verify the upload](#verify-an-upload). Check retained domains, invoices and outstanding requests.
-8. Do the [checks before workers restart](#before-workers-restart), then turn requests back on.
+Do these steps once, in this order. "Stopped" means everything that can write: web requests from anyone but you, the
+scheduler, every queue worker and every job still running. Turning **Registrar requests** off is not enough. Reads that
+settle sent requests, payments and refunds go on.
 
-If **Domains → Settings → Registrars** is missing afterwards, run `php artisan app:extension:upgrade server Domains`
-from the Paymenter application directory. It adds the missing server.
+1. **Rehearse.** Do all of this on a private copy, restored from a backup and cut off from the registrars and the
+   payment gateway. Confirm that each new schema step is recorded after the earlier ones, that [the
+   check](#verify-an-upload) prints `true`, and that every invoice, payment, credit, request and evidence row is
+   unchanged. On MariaDB also run the [MariaDB suite](testing.md#mariadb).
+2. **Pause.** Write down the [settings](settings.md) of each account. An upgrade keeps saved values. Turn **Registrar
+   requests** off for every account, which stops sales too. Wait until no claim, send, registrar read or Domains job is
+   running. Sealed and uncertain requests stay as they are.
+3. **Stop** the scheduler and the queue workers. Put the site in maintenance mode and let only yourself in
+   (`php artisan down --secret=<random value>`).
+4. **Back up** the database, the encryption keys and the installed ZIP together, and save the
+   [row counts](restore.md#compare-the-row-counts) with them. Confirm that this backup restores.
+5. **Upload once.** Upload the new ZIP over the installed package and keep the server records. Restart PHP alone, so the
+   checks below run the new code. The workers and the scheduler stay stopped. On any error go to
+   [If the upgrade stops](#if-the-upgrade-stops), not to a second upload.
+6. **Check the schema.** [Verify the upload](#verify-an-upload). If **Domains → Settings → Registrars** is missing, run
+   `php artisan app:extension:upgrade server Domains` from the Paymenter directory. It adds the missing server.
+7. **Clear native dates.** Run `php artisan domains:native-expiry`. A nonzero result lists managed services that still
+   have a native date and changes nothing. Clear them with `--clear`, then check again. Installing does not do this.
+   Repeat it after any raw or bulk database maintenance.
+8. **Check the deletion table.** `domains_user_deletions` must exist. Without it, domain checkout and customer deletion
+   are refused.
+9. **Check the shared setup**: cache, sessions, queue and worker limits in
+   [runtime](runtime.md#what-the-site-must-provide).
+10. **Check for a second writer.** The old Enom extension's processing stays off. Two writers for one domain can buy a
+    year twice. Giving domains back to it needs its own reviewed migration.
+11. **Look at the site** with its own theme: retained domains, invoices and open requests, the staff pages, a customer's
+    domain pages, cart, checkout and an invoice. Customers must see no registrar cost, account or raw reply.
+12. **Start again.** Rebuild the route cache, restart PHP, start the queue workers and the scheduler, then end
+    maintenance mode. From here on the backup is no longer a [simple way back](restore.md).
+13. **Open one account at a time.** [Qualify it](#before-an-account-opens), turn **Registrar requests** on and confirm
+    one checkout before you open the next. Review and release requests held as `write_disabled`.
+
+If a customer's deletion fails after Domains accepted it, run it again until it finishes. Until then that customer
+cannot order or import a domain. Never clear the marker: the first request may still run its DELETE. Finished
+deletions keep the marker too, so never reuse a customer number by hand.
+
+### If the upgrade stops
+
+Keep everything stopped. Each schema step is recorded on its own, after its own check. So a release with several steps
+can stop with the first ones recorded, and the step that failed can leave changes without a record. First list what is
+recorded, and compare it in order with the migrations in the old and the new package:
+
+```sql
+SELECT id, migration FROM migrations WHERE migration LIKE '%domains%' ORDER BY id;
+```
+
+- "Domains migration history does not match this package": the database belongs to another package. Upload the package
+  that recorded exactly this list, or restore the backup taken with that package.
+- "Domains tables differ from the shape their recorded migrations leave": a step stopped part way. Restore the backup
+  from step 4 and upload again.
+- Any other step error: the step is not recorded, but its changes may remain. Restore the backup from step 4, fix the
+  cause and upload again.
+
+Before any restore, settle everything that happened after the backup: see [Restore a backup](restore.md). Never
+repair tables or migration rows by hand. A first install that stopped part way goes on only with the same package.
 
 ### Remove
 
@@ -45,23 +94,6 @@ from the Paymenter application directory. It adds the missing server.
   changing who manages the domains. [Pausing](#stop-or-roll-back) can still allow reconciliation reads.
 
 Uninstall and migration `down()` keep all evidence. They do not undo purchases, refunds, invoices or reservations.
-
-## Before workers restart
-
-Keep processing paused and the workers drained until these pass.
-
-1. Run `php artisan domains:native-expiry`. A nonzero result lists managed services that still have a native date and
-   changes nothing. Clear them with `--clear`, then run the check again. Installation does not repair these dates.
-   Repeat it after any raw or bulk database maintenance.
-2. Rebuild the route cache and restart PHP and the queue workers.
-3. Check the shared cache, session, queue and worker limits in [runtime](runtime.md#what-the-site-must-provide).
-4. Keep the old Enom extension's processing off. Two writers for one domain can buy a year twice.
-5. Check the staff pages, the customer's domain pages, cart, checkout and an invoice with the site's own theme.
-6. Check that the table `domains_user_deletions` exists. Without it, domain checkout and customer deletion are refused.
-
-If a customer's deletion fails after Domains accepted it, run it again until it finishes. Until then that customer
-cannot order or import a domain. Never clear the marker: the first request may still run its DELETE. Finished
-deletions keep the marker too, so never reuse a customer number by hand.
 
 ## Qualify a release
 
@@ -81,59 +113,42 @@ deletions keep the marker too, so never reuse a customer number by hand.
 4. Try the release on a test shop with its theme and panel: see [feature checks](#feature-checks).
 
 Offline tests prove only what their receipt names. They say nothing about a Live account, delivered mail or the site's
-database under load. Two scheduler instances on the real database must still send each request once.
+database under load. On the real database, run two scheduler instances: each request must go out once, and every account
+must get its turn.
 
 For a new Paymenter release, run `php tests/paymenter-upgrade-tripwire-test.php <copy of the new release>`. It names
 each changed, missing or added file and the Domains code that depends on it. Review that upstream diff, then add the new
 version and its hashes to `tests/data/paymenter-upgrade-hashes.json`, keeping the old entry, in the same change
 ([conventions](paymenter-extension-conventions.md)). Never refresh hashes in bulk to turn CI green.
 
+### Before an account opens
+
+Check each registrar account on its own. Another account, a TEST result or a copied setting proves nothing for it.
+
+- It is the right account, in the right mode (Test or Live), bound to this site.
+- Its prices and terms are current, each TLD you sell renews for one year there, and its USD balance is enough.
+- Each TLD is published at the right price and names the right registrar for new orders.
+- A theme, panel or other host page that shows domains is tried separately, with no account, with Enom only, with
+  NameSilo only and with both.
+
 ### Feature checks
 
-Use test accounts, names, contacts and payment methods only. A TEST result never qualifies Live.
+Use test accounts, names, contacts and payment methods only. A TEST result never qualifies Live. Count the calls that
+reached the registrar on the account page. Clicks in the browser show too few.
 
 | Check | Required result |
 | --- | --- |
-| Registration | Unpaid or partly paid sends nothing. A paid request sends once, whatever the worker repeats. A low daily limit refuses before the send and keeps its count. |
+| Registration | Unpaid or partly paid sends nothing. A paid request sends once, whatever the worker repeats. |
+| Daily limit | A low limit refuses before the send and keeps its count. Reads go on when calls return. A held write goes out only through **Release hold**. |
 | Renewal invoices | Right at the issue day, the due day, between due and expiry, and refused on expiry. A repeated request reuses the invoice. |
 | Auto-renew | Off cancels the unpaid invoice and calls no registrar. On gives one new invoice. |
 | Second renewal | After one renewal completes, the next cycle bills too. |
-| Payment | Credit, no saved card, a decline, a partial payment and a timeout. Only settled full funding sends. An unknown payment is never charged again. |
-| Changes | A stale form, a foreign owner and a paused account are refused. A change is confirmed by a fresh read. |
+| Payment | Credit, a manual payment, a decline, a partial payment and a timeout. Only settled full funding sends. An unknown payment is never charged again. |
+| Payment methods | No saved card, another customer's card, a disabled gateway, and a payment that settles later. None sends before the money is there. |
+| Changes | A stale form, a missing list, an unsupported action, a foreign owner and a paused account are refused. A change is confirmed by a fresh read. |
 | Transfers | Pending, needs action and unknown never complete or send again. No TEST transfer can finish, so check deadlines offline. |
-| Notices | The right staff see an alert, customers never do, and each goes out once. Check delivered mail and failed queue jobs separately. |
-
-## Restore a backup
-
-Before reopening the application, restore the matching database, files and encryption
-keys from a backup whose restore has been rehearsed. Verify retained identities, money,
-schema and the catalogue activation receipt before restarting workers.
-
-Then, still before restarting workers, check the request records if the restored package can:
-`php artisan list domains` shows `domains:ledger-check`. An older package does not have it. Skip
-this check there; that is no fault of the restore. The command counts records that contradict
-each other and changes nothing. Read its output, because findings and errors both exit nonzero:
-
-- "Ledger check finished. Records found: 0.": go on.
-- "Ledger check finished." with records found: keep processing paused and check each request
-  with the registrar. Each finding names at most 20 requests, so clearing those does not clear the
-  rest. Run it with `--all` to name every one. A finding never shows that a request was not sent.
-- "Some of these have lost the step that names their request": the command cannot name those
-  requests, even with `--all`. The restore is incomplete. Keep processing paused and restore again
-  from a complete backup, or find the missing steps in one, before sending anything.
-- No "Ledger check finished" line: the command could not run and says nothing about the records.
-  Fix the error it shows and run it again before restarting workers.
-
-A clean result covers only the three checks that `domains:ledger-check` prints: evidence that names another request's
-attempt, steps that do not point at their latest attempt, and attempts that lost their step or are sealed without their
-terms. It cannot see a step whose whole request is gone, as a restore with foreign keys off can leave, and it
-compares nothing with the registrar or the gateway.
-
-The first restarted entry point crosses the simple-restore boundary, even while web
-maintenance is still active. After any new obligation, credit, native write or provider
-request, stop new work, retain current database/files/keys and reconcile an explicit
-repair plan. An old dump can erase a real provider purchase or credit. Identify every
-post-backup native and provider outcome before any reviewed restore or repair.
+| Staff alerts | Staff with the permission get one alert with a working link. Customers and other staff get none. |
+| Notices | Each goes out once. Try a missing template, a channel that is off, a template that fails and a handoff with an unknown result. Check delivered mail and failed queue jobs separately. |
 
 ## Stop or roll back
 
@@ -141,10 +156,19 @@ post-backup native and provider outcome before any reviewed restore or repair.
 | --- | --- |
 | Stop new sales | Turn **New sales** off on the account page. Renewals, issued invoices and paid orders go on. |
 | Stop sales, new invoices and sends | Turn **Registrar requests** off on the account page. Issued invoices and payments already reserved stay owed. Sent work can still reconcile. Unsent work goes out when it is on again. |
-| Site leaves Test mode | New TEST sends stop. Reads may go on: stop the workers or block the network if every call must stop. That does not show what happened to a sent request. |
+| Site leaves Test mode | New TEST sends stop. Reads may go on: see [Stop every call](#stop-every-call). |
 | A charge or registrar request may have started | Keep the current database, files, keys, payment records and provider IDs. Do not retry, downgrade or restore an old dump. Reconcile the original attempt first. |
 
 Changing the registrar for new orders changes future offers only. It moves no domain and settles no unknown request.
+
+### Stop every call
+
+Stopping the queue workers is not enough. Search and checkout read the registrar inside the web request, and a change to
+a domain runs right after its response. So stop all of them: the web requests, the scheduler and the queue workers. Or
+block the site's network access to the registrar.
+
+Keep each account's saved login and site, and every request's send records. Before you reopen, read the result of each
+sent request at the registrar, without sending anything. A blocked network says nothing about requests sent before it.
 
 ## Schema steps after launch
 
@@ -175,31 +199,7 @@ check, then checks the full current shape before it records verification. While 
 pending, every new order is refused with a maintenance message before its invoice, the log
 names the staff fix, and processing refuses. Deleting the verification record is not a pause.
 
-For a release that carries a schema step:
-
-1. Pause: turn **Registrar requests** off on every Domains account. That stops sales too.
-2. Drain workers until no claim, send, registrar read or queued Domains job is running.
-   Sealed and uncertain attempts stay as they are; the step must keep them.
-3. Back up the database with the matching package archive and encryption keys, and
-   confirm the backup restores.
-4. Rehearse on a private clone restored from that backup: upload the package and confirm
-   the step is recorded after the baseline, the full check records verification, and
-   every invoice, payment, credit, operation and evidence row is unchanged. On MariaDB
-   also run the [MariaDB suite](testing.md#mariadb).
-5. Upload the package. Confirm the same three results.
-6. Reopen: turn **Registrar requests** back on per account once the feature checks
-   above pass, and confirm one checkout.
-
-If the upgrade stops, it has recorded nothing:
-
-- "Domains migration history does not match this package": the database belongs to
-  another package. Keep processing paused; upload the package that recorded it, or
-  restore the backup taken with that package.
-- "Domains tables differ from the shape their recorded migrations leave": schema changes
-  commit as they run, so a step that stopped part way can leave its change unrecorded.
-  Restore the backup from step 3 and upload again. Never repair tables or migration rows by hand.
-- Any other step error: the step is not recorded, but its changes may remain. Restore the
-  backup from step 3, fix the cause and upload again.
+Install such a release with the one [upgrade sequence](#upgrade).
 
 ## Settings and safe defaults
 

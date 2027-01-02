@@ -26,8 +26,9 @@ at nothing, so paying it neither renews the native service nor reprices a pendin
 
 - Create and unsuspend only wake waiting work. Suspend and terminate do nothing. None of them creates a debt, releases
   a hold or repeats a send. The Paid event and the scheduler find the work independently.
-- CreateJob sends the native "Service activated" mail after the wake-up, possibly before the registrar confirms. Give
-  the shared `new_server_created` template neutral words. That also changes hosting mail.
+- CreateJob sends the native "Service activated" mail after the wake-up, possibly before the registrar confirms. Running
+  create again may send it twice. Give the shared `new_server_created` template neutral words. That also changes hosting
+  mail.
 - A caller may already be in a transaction. The activation guard locks invoices and items, then orders and services by
   key, then the domain, requests and payments, and reads them again on each save.
 
@@ -40,7 +41,7 @@ its own dates.
 - One write is refused instead: an increment or decrement that carries an expiry. Eloquent sends it to SQL after the
   event, where it can't be cleared. Don't replace this with a repair after the SQL or a global hook.
 - `php artisan domains:native-expiry` lists services that still have a date, for example after raw SQL. See
-  [before workers restart](../release-runbook.md#before-workers-restart).
+  [the upgrade steps](../release-runbook.md#upgrade).
 
 ## The native editor
 
