@@ -70,7 +70,7 @@ and end its test services, or start with a clean database.
    details require a fresh review. **Back** keeps your edits. **Cancel** on the form returns to the list.
    If you lose the reply, look up the name in Domains before trying again.
 
-Renewals use the price in effect when the invoice is made. From the payment due date
-onward, no automatic renewal invoice goes out before expiry, but the owner can still request
-a renewal if Early renewal is on. Check with the customer about renewal.
-If Late renewal is enabled, an eligible domain can still be billed after expiry.
+Renewals use the price in effect when the invoice is made. From the payment due date onward, no automatic renewal
+invoice goes out before expiry, but the owner can still request a renewal, up to the [last day to
+order](settings.md#last-day-to-order), if Early renewal is on. Check with the customer about renewal. If Late renewal is
+enabled, an eligible domain can still be billed after expiry.

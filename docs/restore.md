@@ -152,25 +152,34 @@ Do these in order. Everything stays stopped until step 5.
 
 ## Check that no account stayed off
 
-While an account is off, its renewals are neither invoiced nor sent, and nothing else may tell you. From its expiry date
-a domain can't be renewed the normal way, and it can be lost. Run this on the same day you reopen. It only reads:
+While an account is off, its renewals are neither invoiced nor sent, and nothing else may tell you. After the
+[last day to order](settings.md#last-day-to-order), which comes before the expiry date, a domain can't be renewed the
+normal way and can be lost. Run this on the same day you reopen. It only reads:
 
 ```sh
 mariadb DATABASE -e "
 SELECT a.server_id, a.registrar_key, a.processing_enabled AS saved_on, COUNT(d.id) AS domains,
-  SUM(CASE WHEN d.provider_expires_at < CURRENT_DATE THEN 1 ELSE 0 END) AS past_expiry,
+  SUM(CASE WHEN d.provider_expires_at < UTC_DATE() THEN 1 ELSE 0 END) AS past_expiry,
   SUM(CASE WHEN d.id IS NOT NULL AND d.provider_expires_at IS NULL THEN 1 ELSE 0 END) AS no_date,
-  MIN(CASE WHEN d.provider_expires_at >= CURRENT_DATE THEN d.provider_expires_at END) AS next_expiry
+  MIN(CASE WHEN d.provider_expires_at >= UTC_DATE() THEN d.provider_expires_at END) AS next_expiry,
+  MIN(CASE WHEN d.provider_expires_at >= UTC_DATE()
+    THEN d.provider_expires_at - INTERVAL IF(a.registrar_key = 'namesilo', 3, 1) DAY END) AS last_order_day,
+  MIN(CASE WHEN d.provider_expires_at >= UTC_DATE()
+    THEN d.provider_expires_at - INTERVAL IF(a.registrar_key = 'namesilo', 10, 8) DAY END) AS decide_by
 FROM domains_accounts a LEFT JOIN domains_domains d ON d.server_id = a.server_id AND d.status = 'active'
 GROUP BY a.server_id, a.registrar_key, a.processing_enabled;"
 ```
 
-Hold it against the list you wrote down. Every account must be one of these:
+`last_order_day` is the last day that is safe in every time zone. `decide_by` is seven days before it. **If `decide_by`
+is today or has passed, decide today**, and check every domain on that account that expires in the next two weeks, not
+only the first.
+
+Hold the result against the list you wrote down. Every account must be one of these:
 
 - **On again:** `saved_on` is `1`, and **Registrar requests** on the account's page shows **On** too.
-- **Off on purpose:** write down why, who decided it, who turns it on, and `next_expiry`, the next date by which a
-  renewal must be finished. Decide well before that date.
+- **Off on purpose:** write down why, who decided it, who turns it on and `decide_by`. That person looks again on that
+  day at the latest.
 
-An account that was on and is still off for an open question is not finished. Give it an owner and a day to look again,
-before `next_expiry`. Look up domains with `past_expiry` or `no_date` at the registrar now. These dates come from the
-backup until the registrar was read again, so a domain renewed since can show its old date.
+An account that was on and is still off for an open question is not finished. Give it an owner too, and the same
+`decide_by`. Look up domains with `past_expiry` or `no_date` at the registrar today. These dates come from the backup
+until the registrar was read again, so a domain renewed since can show its old date.

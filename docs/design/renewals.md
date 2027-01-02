@@ -38,7 +38,8 @@ Rules:
 
 ## Retries and replacements
 
-- A proved unsent renewal tries again on the same paid invoice, at most three times, 15 minutes apart, before expiry.
+- A proved unsent renewal tries again on the same paid invoice, at most three times, 15 minutes apart, before
+  the registrar's [last moment to send](../settings.md#last-day-to-order).
 - A retry is a new attempt row of the same step, numbered by `ordinal`. `OperationWriter` alone adds them. An attempt's
   identity and terms never change.
 - A renewal refunded in full can get a replacement invoice by itself. A late one needs staff.

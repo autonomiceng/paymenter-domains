@@ -28,7 +28,7 @@ Never use these as proof:
 | A renewal below cost | It is still billed at its price. Look at the margin alert. There is no surcharge. |
 | A free renewal above its cost limit, or cost unknown | Leave it held and read the current cost. Approve the exact new quote with a reason, or leave it. Never assume zero. |
 | Auto Pay is pending or unclear | Look at AE Stripe's original payment and the native transactions. A reservation is not a payment. Never charge again. |
-| Auto-renew is off, or a late Renew now | The owner's switch is separate from a staff stop and a cancellation. From the expiry date an order needs [late renewal](design/staff-settings.md#after-expiry) or support. |
+| Auto-renew is off, or a late Renew now | The owner's switch is separate from a staff stop and a cancellation. After the [last day to order](settings.md#last-day-to-order), which is before expiry, it needs [late renewal](design/staff-settings.md#after-expiry) or support. |
 | A paid renewal that is late | Keep the invoice, the expected expiry and the original account. Check what the registrar says now. Turning Auto-renew off or changing the registrar does not cancel it. Never buy an extra year to clear it. |
 | A cancelled or suspended native service | Keep the domain's history and reservation. Cancellation does not prove that nothing was bought. |
 | The customer, order or service is gone | Stop work on the domain and look at the saved discrepancy. Don't recreate or reassign it from what a registrar reports. |
@@ -52,5 +52,5 @@ The domain page says why its data is old and what to do:
 ## After a change of registrar
 
 After a change of registrar both accounts must keep reading, reconciling and renewing the domains they hold. Look at the
-balance forecast, renewals held near expiry and failed queue jobs for each account. If the proof is still missing near
-an expiry date, escalate with the numbers and the date.
+balance forecast, renewals held near expiry and failed queue jobs for each account. If the proof is still missing a
+week before a domain's [last day to order](settings.md#last-day-to-order), escalate with the numbers and that day.

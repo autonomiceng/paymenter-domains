@@ -119,9 +119,10 @@ Before you go back to a version without **Calls per minute**, set a changed Live
 
 ## Renewal invoices
 
-- Scheduled invoices go out from the issue day until the day before the due day. An invoice the customer asks for later
-  is due that day, up to the last day to order.
-- **Renew now** works before the confirmed expiry date and for terms ending within ten years. Repeating the request
+- Scheduled invoices go out from the issue day, for as long as the customer still gets the usual days to pay, at most 7,
+  before the [last day to order](#last-day-to-order). With the default days that ends 8 to 10 days before expiry. An
+  invoice the customer asks for later is due that day, up to the last day to order.
+- **Renew now** works up to the last day to order and for terms ending within ten years. Repeating the request
   reuses its invoice. A cancelled or disputed cycle needs staff, never a second invoice.
 - An unpaid early invoice closes after 7 days while its issue date is still ahead. From the issue date it is that
   cycle's invoice and stays payable (`RenewalCycles::early`).
@@ -130,6 +131,19 @@ Before you go back to a version without **Calls per minute**, set a changed Live
   it, which returns the payment. The switch never changes auto-renew at the registrar, and a staff stop outranks it.
 - Scheduled USD invoices use account credit first, then AE Stripe charges the rest under the agreement frozen at issue.
   Manual and late invoices are never charged automatically. Retries are in [renewals](design/renewals.md#auto-pay).
+
+### Last day to order
+
+The expiry date is not the deadline to renew. Days are those of `domains.time_zone`.
+
+| Registrar | Last day for a new order | Last moment to send a paid one |
+| --- | --- | --- |
+| Enom | The day before expiry | The expiry time that Enom gives |
+| NameSilo | Two days before expiry, or three where local time is behind UTC | 00:00 UTC on the day before expiry |
+
+For a NameSilo domain that expires on January 10, sending stops at 00:00 UTC on January 9. Plan to finish at least a
+week earlier: a payment, a registrar balance or an unclear request can take days. After that only
+[late renewal](design/staff-settings.md#after-expiry) is left, where it is on and the domain qualifies.
 
 ## Price reads
 
