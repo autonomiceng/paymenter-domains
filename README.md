@@ -1,9 +1,10 @@
 # Domains for Paymenter
 
 A [Paymenter](https://paymenter.org) server extension that sells, renews, transfers and manages domain names through
-Enom and NameSilo. It is in development: its registrar paths have run against Enom TEST and NameSilo OTE, never a
-live account. It targets the Paymenter release pinned in [`paymenter.version`](paymenter.version) and uses Paymenter's
-own services, invoices and admin pages.
+Enom and NameSilo. It targets the Paymenter release pinned in [`paymenter.version`](paymenter.version) and uses
+Paymenter's own services, invoices and admin pages.
+
+This extension has been used by one shop with real customers and a live registrar account.
 
 ## Install
 
@@ -34,12 +35,13 @@ Uninstall retains domain and billing records.
    `live` in the site configuration. Then rebuild the configuration cache, if the site keeps one, and restart PHP and
    queue workers.
 2. In **Domains → Settings → Registrars**, open **Domains** and connect its credentials.
-   Add another account there for a second registrar.
+   Add another account there for a second registrar. A Live login can only identify itself and show its balance until
+   you finish its [Live setup](docs/settings.md#live-accounts). Do that before the next steps.
 3. In **Domains → TLDs & pricing**, sync prices, tick the TLDs to sell and use **Set up sales** to set their terms and
    the registrar for new orders. If the list is empty, turn off its **For sale** filter.
 4. Turn **Registrar requests** on for the account. Registrations, renewals, transfers and changes all follow this one
-   switch. On a Live account turning it on is the approval: see [Live approval](docs/design/live-activation.md) and
-   the [Live account settings](docs/settings.md#live-accounts).
+   switch. On a Live account turning it on is the [approval](docs/design/live-activation.md). Before that,
+   [check the account](docs/release-runbook.md#before-an-account-opens).
 
 The site needs shared cache, session and queue workers and a running scheduler ([runtime](docs/runtime.md)). For a demo,
 see [test accounts](docs/namesilo-test-runtime.md). When an order is stuck, see [support decisions](docs/support.md).
