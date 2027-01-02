@@ -1,6 +1,7 @@
 # Runtime layout
 
-Where code belongs under `Domains/`. Namespaces follow folders from `Paymenter\Extensions\Servers\Domains`.
+Read this before you add or move a class under `Domains/`. Which page explains each area is in
+[AGENTS.md](../../AGENTS.md#guides-by-change). Namespaces follow folders from `Paymenter\Extensions\Servers\Domains`.
 
 ## Choosing a folder
 
