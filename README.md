@@ -39,11 +39,12 @@ Uninstall retains domain and billing records.
    the registrar for new orders. If the list is empty, turn off its **For sale** filter.
 4. Turn **Registrar requests** on for the account. Registrations, renewals, transfers and changes all follow this one
    switch. On a Live account turning it on is the approval: see [Live approval](docs/design/live-activation.md) and
-   the settings in the [release runbook](docs/release-runbook.md#settings-and-safe-defaults).
+   the [Live account settings](docs/settings.md#live-accounts).
 
-The site needs shared cache, session and queue workers and a running scheduler ([runtime](docs/runtime.md)).
-Imports stay off until a site admin turns them on ([imports](docs/adoption.md)). Staff see registrar balances on
-the Registrars page ([balances](docs/design/registrar-balances.md)).
+The site needs shared cache, session and queue workers and a running scheduler ([runtime](docs/runtime.md)). For a demo,
+see [test accounts](docs/namesilo-test-runtime.md). When an order is stuck, see [support decisions](docs/support.md).
+Imports stay off until a site admin turns them on ([imports](docs/adoption.md)). Staff see registrar balances on the
+Registrars page ([balances](docs/design/registrar-balances.md)).
 
 ## Develop
 

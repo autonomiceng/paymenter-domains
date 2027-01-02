@@ -17,17 +17,20 @@ for scope, commits, attribution and pull requests. Report vulnerabilities throug
 
 ## Where code goes
 
-Follow the [layout](docs/design/layout.md) under `Domains/`. Group classes by job. Keep shared services out of a catch-all folder. Split and document a directory
-before it exceeds 40 direct PHP files. Only `Domains/Money/StripeGateway.php` resolves or calls AE Stripe.
+Follow the [layout](docs/design/layout.md) under `Domains/`. Group classes by job. Keep shared services out of a
+catch-all folder. Split and document a directory before it exceeds 40 direct PHP files. Only
+`Domains/Money/StripeGateway.php` resolves or calls AE Stripe.
 
-Under `Domains/Registrars/`, reach providers through `Dispatch/` and share types in `Contract/`. Each provider's
-`Api/` may reference only itself and [allowed types](tests/test_registrar_api_imports.py). Shrink existing exceptions
-as you work. Never add direct provider references, [literal exception-message matches or silent Throwable catch-alls](tests/test_failure_patterns.py).
+Under `Domains/Registrars/`, reach providers through `Dispatch/` and share types in `Contract/`. Each provider's `Api/`
+may reference only itself and [allowed types](tests/test_registrar_api_imports.py). Shrink existing exceptions as you
+work. Never add direct provider references, [literal exception-message matches or silent Throwable
+catch-alls](tests/test_failure_patterns.py).
 
 ## Build and test
 
 Read [testing](docs/testing.md) for Linux prerequisites, optional AE Stripe coverage and receipts. From the root,
-bootstrap after cloning or changing pins. Only bootstrap downloads dependencies. The build verifies the ZIP and manifest in a fresh `dist/`.
+bootstrap after cloning or changing pins. Only bootstrap downloads dependencies. The build verifies the ZIP and manifest
+in a fresh `dist/`.
 
 ```sh
 python3 scripts/bootstrap.py --download
@@ -47,9 +50,14 @@ Call a holding a domain.
 
 | Change | Read first |
 |---|---|
-| Tables, encryption, settings, locks | [Data model](docs/design/data-model.md), [retention](docs/retention.md) |
-| Registrar behavior | [Provider differences](docs/design/namesilo-provider-facts.md), [API contract](docs/design/api-contract.md), [Enom](docs/design/enom-driver.md), [NameSilo](Domains/Registrars/NameSilo/README.md) |
-| Domain operations | [Management](docs/design/management.md), [record sequences](docs/design/management-sequence.md), [transfers](docs/design/transfers.md), [imports](docs/adoption.md) |
-| Prices and billing | [Offers](docs/design/offer-feeds.md), [settings](docs/design/staff-settings.md), [refunds](docs/receipt-returns.md), [free domains](docs/complimentary-accounts.md) |
-| Background work | [Runtime](docs/runtime.md), [observation](docs/design/observation.md), [reminders](docs/design/reminders.md) |
-| Install, activate or upgrade | [Setup](README.md), [live approval](docs/design/live-activation.md), [release runbook](docs/release-runbook.md) |
+| A table, encrypted field, setting or lock | [Data model](docs/design/data-model.md), [retention](docs/retention.md) |
+| What Enom or NameSilo is sent, or how a reply is read | [How they behave](docs/design/namesilo-provider-facts.md), [Enom](docs/design/enom-driver.md), [NameSilo API](docs/design/api-contract.md), [NameSilo accounts](docs/design/namesilo-accounts.md) |
+| Changes to an owned domain | [Management](docs/design/management.md), [DNS](docs/design/dns.md), [NameSilo records](docs/design/management-sequence.md) |
+| Transfers, imports | [Transfers](docs/design/transfers.md), [import checks](docs/design/adoption-preview.md) |
+| Renewals, Auto Pay | [Renewals](docs/design/renewals.md), [Paymenter services](docs/design/native-lifecycle.md) |
+| Refunds, free domains | [Returning payments](docs/receipt-returns.md), [free domains](docs/complimentary-accounts.md) |
+| Prices, sales, staff settings | [Offers](docs/design/offer-feeds.md), [prices and sales](docs/design/staff-settings.md), [settings](docs/settings.md) |
+| The minute job, reads, notices | [Background work](docs/runtime.md), [reading domains](docs/design/observation.md), [notices](docs/design/reminders.md), [balances](docs/design/registrar-balances.md) |
+| What a theme, panel or other extension calls | [Host page](docs/design/host-surface.md), [checked changes](docs/checked-changes.md) |
+| Words on a page | [Wording](docs/wording.md), [what people can do](docs/features.md) |
+| Installing, Live, upgrading, restoring | [README](README.md), [Live approval](docs/design/live-activation.md), [release runbook](docs/release-runbook.md), [support decisions](docs/support.md) |

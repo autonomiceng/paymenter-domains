@@ -1,34 +1,11 @@
 # Domains server extension
 
-Paymenter loads [Domains.php](Domains.php). Its installation hook checks compatibility and calls
-`Installation/Installer`. Its boot hook registers and starts `Installation/Runtime/Runtime`. Checkout fields come
-from `Storefront/Checkout/CartAdmission`. Creating or unsuspending a native service asks `Operations/Work/RuntimeWork`
-to process it. The service action links the customer to domain management.
+Paymenter loads [Domains.php](Domains.php). Its install hook calls `Installation/Installer`, its boot hook
+`Installation/Runtime/Runtime`. Creating or unsuspending a native service asks `Operations/Work/RuntimeWork` to process
+it, and the service's action opens the domain page.
 
-## Where to make changes
+Find the folder for a change in the [layout](../docs/design/layout.md), and the page to read first in
+[AGENTS.md](../AGENTS.md#guides-by-change). Only [StripeGateway](Money/StripeGateway.php) calls AE Stripe, and only
+`Registrars/Dispatch/` reaches Enom and NameSilo. Keep credentials, contacts and auth codes out of logs.
 
-Use the [runtime layout](../docs/design/layout.md) to find the feature that owns a change.
-Paymenter services and invoices carry the order and billing records. `Money/` checks funding and
-handles returns. Only [StripeGateway](Money/StripeGateway.php) calls AE Stripe.
-
-Reach Enom and NameSilo through `Registrars/Dispatch/`. Shared types live in `Registrars/Contract/`
-and each registrar owns its wire protocol in its own `Api/` folder. Keep credentials, contact data
-and transfer codes out of logs. Follow the [API contract](../docs/design/api-contract.md) and
-[NameSilo facts](../docs/design/namesilo-provider-facts.md) for uncertain outcomes. An acknowledgement alone cannot
-prove completion or justify another send.
-
-Registrar writes default to off. See [Turn on](../README.md#turn-on) for
-the account and deployment requirements and [testing](../docs/testing.md) for offline checks.
-The distributable license is [MIT](LICENSE).
-
-## TLDs for sale
-
-Domains → TLDs & pricing lists the TLDs of every registrar account. The Enom list takes one GetTLDList call. Terms and prices are read
-only for TLDs staff turn on.
-
-## Contact support
-
-"Contact support" links the ticket form. With tickets off, set config `domains.support_url` to an `http:`, `https:`, `mailto:`
-or `tel:` link to use that instead. With neither, Paymenter offers nothing safe to fall back on, so the Registrars page
-System checks show it as Missing with this next step, and sentences that point at support drop that part.
-Customers see it only after login.
+Registrar requests are off by default: see [Turn on](../README.md#turn-on). The license is [MIT](LICENSE).

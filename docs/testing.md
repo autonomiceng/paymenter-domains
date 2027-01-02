@@ -1,7 +1,7 @@
 # Testing
 
-The offline tests use synthetic data and make no registrar or payment calls. You can run them from this
-repository alone. A pass covers the named fixtures and says nothing about a live account or a site's theme.
+Read this before you run or add a test. The offline tests use synthetic data and make no registrar or
+payment calls. You can run them from this repository alone. A pass covers the named fixtures and says nothing about a live account or a site's theme.
 
 ## Setup
 
