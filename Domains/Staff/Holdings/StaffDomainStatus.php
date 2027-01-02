@@ -178,7 +178,7 @@ final class StaffDomainStatus
             if ($release !== null) { return [null, null, false]; }
             if ($paid = RequestFacts::paidWaiting($op, $accounts)) { return [$paid, null, false]; }
             $label = Labels::requestStatus($op);
-            return [$label['reason'], null, false, $label['early_invoice']['id'] ?? null];
+            return [$label['reason'], null, false, $label['open_invoice']['id'] ?? null];
         }
         return match (true) {
             $op->state === 'uncertain' && RegistrarCheck::ahead($op, app(Clock::class)->now()->getTimestamp()) => [self::RENEWING, null, false],

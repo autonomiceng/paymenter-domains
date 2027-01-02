@@ -52,6 +52,8 @@ enum State: string implements HasLabel
     case Queued = 'queued';
     #[Entry([State::Checking, State::Queued], 'Work done entirely on our side, like updating prices from the last read. In progress names the tone and is never a word.', 'Ilya, Nov 12, 2026, M0 round 5.')]
     case Running = 'running';
+    #[Entry([State::Unpaid, State::Paid], 'A payment for the invoice was sent and has not cleared, so nobody asks the customer for another.', 'The domain page says the same of its invoice. Jan 2, 2027.')]
+    case PaymentProcessing = 'payment_processing';
     #[Entry([State::PendingTransfer, State::Checking], 'A paid registration the registrar has not finished. Checking is one read or change, not the domain\'s lifecycle.', 'Registration pending merged into it. DESIGN.md Panels, Nov 12, 2026.')]
     case PendingRegistration = 'pending_registration';
     #[Entry([State::PendingRegistration, State::Checking], 'A transfer the registries have not finished. Checking is one read or change, not the domain\'s lifecycle.', 'Transfer pending merged into it. DESIGN.md Panels, Nov 12, 2026.')]
@@ -110,7 +112,7 @@ enum State: string implements HasLabel
             self::Ok => 'OK', self::Active => 'Active', self::Completed => 'Completed', self::Paid => 'Paid', self::ForSale => 'For sale',
             self::NotReadYet => 'Not read yet', self::NotForSale => 'Not for sale', self::NotSelling => 'Not selling', self::NotSupported => 'Not supported', self::NotConnected => 'Not connected',
             self::Paused => 'Paused', self::Stopped => 'Stopped', self::Cancelled => 'Cancelled', self::TransferredAway => 'Transferred away', self::Deleted => 'Deleted', self::NotRecognized => 'Not recognized', self::Unpaid => 'Unpaid',
-            self::Checking => 'Checking', self::Queued => 'Queued', self::Running => 'Running', self::PendingRegistration => 'Pending registration',
+            self::Checking => 'Checking', self::Queued => 'Queued', self::Running => 'Running', self::PaymentProcessing => 'Payment processing', self::PendingRegistration => 'Pending registration',
             self::PendingTransfer => 'Pending transfer', self::UnderReview => 'Under review',
             self::NotSet => 'Not set', self::NeedsReview => 'Needs review', self::ActionRequired => 'Action required', self::OrdersPaused => 'Requests off', self::SearchPaused => 'Domain search paused', self::CallsPaused => 'All calls paused',
             self::ExpiresToday => 'Expires today', self::LowBalance => 'Low balance', self::BelowCost => 'Below cost', self::Delayed => 'Delayed', self::OutOfDate => 'Out of date',
@@ -130,7 +132,7 @@ enum State: string implements HasLabel
             self::Unpaid => $reader === Reader::Staff ? Tone::Progress : Tone::Attention,
             self::Ok, self::Active, self::Completed, self::Paid, self::ForSale => Tone::Ok,
             self::NotReadYet, self::NotForSale, self::NotSelling, self::NotSupported, self::NotConnected, self::Paused, self::Stopped, self::Cancelled, self::TransferredAway, self::Deleted, self::NotRecognized => Tone::Off,
-            self::Checking, self::Queued, self::Running, self::PendingRegistration, self::PendingTransfer, self::Ending => Tone::Progress,
+            self::Checking, self::Queued, self::Running, self::PaymentProcessing, self::PendingRegistration, self::PendingTransfer, self::Ending => Tone::Progress,
             self::NotSet, self::NeedsReview, self::ActionRequired, self::Suspended, self::OrdersPaused, self::SearchPaused, self::CallsPaused, self::ExpiresToday, self::LowBalance, self::BelowCost, self::Delayed, self::OutOfDate, self::NoRenewalInvoice, self::NotIssued => Tone::Attention,
             self::CouldntRead, self::Failed, self::ConnectionFailed, self::Expired, self::Redemption => Tone::Failed,
         };

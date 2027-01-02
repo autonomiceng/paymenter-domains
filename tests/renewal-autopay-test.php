@@ -403,7 +403,10 @@ Livewire\Livewire::actingAs($autoPayStaff)->test(Paymenter\Extensions\Servers\Do
 same('Unpaid', RequestFacts::for($submittedOp,$grants)['invoice_state'], 'Reservation is not settlement');
 commerceReject(fn () => MoneyFacts::retireUnpaid($submittedOp, $clock));
 ExtensionHelper::addProcessingPayment($si, null, $submittedOp->amount, transactionId:'asynchronous-charge');
-same('Unpaid', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Processing remains pending');
+$processingSays = RequestFacts::status($submittedOp->fresh(), true, $submittedOp->domain);
+$domainSays = Livewire\Livewire::actingAs($autoPayStaff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$submitted->id])->html();
+same(['Payment processing', 'Payment processing. Not sent yet.', 'Payment processing', false], [$processingSays['label'], $processingSays['reason'], RequestFacts::for($submittedOp, $grants)['invoice_state'],
+    str_contains($domainSays, 'Customer has not paid the invoice')], 'A scheduled renewal with a payment on its way never reads as unpaid to staff');
 ExtensionHelper::addFailedPayment($si, null, $submittedOp->amount, transactionId:'asynchronous-charge');
 same('Unpaid', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Failed native transaction is not settlement');
 commerceReject(fn () => MoneyFacts::retireUnpaid($submittedOp, $clock));

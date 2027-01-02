@@ -65,15 +65,12 @@ final class OperationQueries
         return [$automatic, $delayed, $staff, $queued];
     }
 
-    /** Read the unpaid invoice proof once per staff page, only for rows that can show an early date. */
-    public static function loadEarlyRenewals(iterable $rows): void
+    /** Read unpaid invoices once per staff page: each one's payments, and the closing proof only for rows that can show an early date. */
+    public static function loadUnpaid(iterable $rows): void
     {
-        $early = new \Illuminate\Database\Eloquent\Collection();
-        foreach ($rows as $op) {
-            if ($op instanceof Operation && $op->safe_code === null && RenewalCycles::early($op) !== null && $op->invoice?->status === 'pending') {
-                $early->push($op);
-            }
-        }
+        $unpaid = (new \Illuminate\Database\Eloquent\Collection($rows))->filter(static fn($op) => $op instanceof Operation && $op->safe_code === null && $op->state === 'waiting');
+        $unpaid->loadMissing('invoice.transactions');
+        $early = $unpaid->filter(static fn(Operation $op) => RenewalCycles::early($op) !== null && $op->invoice?->status === 'pending');
         if ($early->isEmpty()) { return; }
         $early->loadMissing(['domain.service', 'invoice.items', 'invoice.transactions']);
         $attempts = RenewalAttempt::loaded($early);

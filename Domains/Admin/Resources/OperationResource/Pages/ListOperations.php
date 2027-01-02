@@ -50,7 +50,7 @@ class ListOperations extends RecordListPage
             ->whereColumn('domains_accounts.registrar_key','domains_operations.registrar_key')->whereColumn('domains_accounts.account_fingerprint','domains_operations.account_fingerprint');
         return OperationResource::getEloquentQuery()->addSelect(['test_account'=>$test])->afterQuery(static function ($rows): void {
             Operation::loadAcquisitionAttempts($rows, sends: true);
-            OperationQueries::loadEarlyRenewals($rows);
+            OperationQueries::loadUnpaid($rows);
         });
     }
     protected function rowUrl(\Illuminate\Database\Eloquent\Model $record): ?string { return OperationResource::getUrl('view', ['record' => $record]); }

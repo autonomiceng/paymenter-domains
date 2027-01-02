@@ -2,7 +2,7 @@
 // Adapted from Enom 444f31c staff activity; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
-use Paymenter\Extensions\Servers\Domains\{Admin\Support\Facts, Models\Operation, Presentation\Missing};
+use Paymenter\Extensions\Servers\Domains\{Admin\Support\Facts, Holding\Customer\DomainStateInputs, Models\Operation, Presentation\Missing, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Money\{Complimentary\ComplimentaryCosts, MoneyDisplay, Returns\ReceiptReturns, Returns\RefundCandidates, Returns\ReturnOutcome};
 use Paymenter\Extensions\Servers\Domains\Operations\{Authority\OperationEvent, Reconciliation\CapturedChargeReview, Reconciliation\OperationTerminalProof, Work\BalanceRetries};
 use Paymenter\Extensions\Servers\Domains\{Registration\Checkout\UnpaidAcquisitionProof, Registration\Execution\ContactProfileHold, Renewal\Execution\RenewalAttempt};
@@ -148,6 +148,7 @@ final class RequestMoney
                 if(($row['kind']??null)==='refund'&&($row['status']??null)==='refunded'&&is_int($row['actual_minor']??null)&&$row['actual_minor']>0){$minor+=$row['actual_minor'];}
             }if($minor>0&&$minor>=$paid){return 'Refunded';}}catch(\Throwable){}
         }
+        if($invoice?->status==='pending'&&DomainStateInputs::processing($invoice->transactions,$invoice)){return State::PaymentProcessing->label();}
         return match($invoice?->status){'paid'=>'Paid','pending'=>'Unpaid','cancelled'=>'Cancelled',default=>null};
     }
     /** Why staff see less returned than this request paid, from the money still held on its invoice. $none: nothing was
