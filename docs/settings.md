@@ -136,19 +136,24 @@ Before you go back to a version without **Calls per minute**, set a changed Live
 
 ### Last day to order
 
-The expiry date is not the deadline to renew. **Order and pay at least a week before expiry.** A payment, a registrar
-balance or an unclear request can take days. Never leave an order or its payment later than three days before expiry:
-that day is still in time at both registrars, in every time zone.
+The expiry date is not the deadline to renew. Start with the invoice:
 
-The exact limits, with order days in `app.timezone`, even when `domains.time_zone` differs:
+- **Check 20 days before expiry.** By default the scheduled invoice goes out 21 days before. With other invoice days,
+  check the day after the issue day. Every domain that should renew needs an invoice by then.
+- **If it is missing, act the same day.** Open the domain in Domains and fix what stops it, such as **Registrar
+  requests** or **Auto-renew** being off, or an import without a confirmed price. The next billing run then makes the
+  invoice. By default, 10 days before expiry is the last day to count on for this.
+- **After that, no new invoice is made by default.** Turn on **Early renewal**, and the owner can use **Renew now** once
+  the cause is fixed. With it already on, the owner can order before the scheduled invoice too.
+- **Have the invoice paid at least a week before expiry.** A payment, a registrar balance or an unclear request can take
+  days.
 
-| Registrar | Last day for a new order | Last moment to send a paid one |
-| --- | --- | --- |
-| Enom | The day before expiry | The expiry time that Enom gives |
-| NameSilo | Two days before expiry, or three when `app.timezone` is behind UTC | 00:00 UTC on the day before expiry |
+Three days before expiry is the last day to count on for an order or a payment. It is in time at both registrars, in
+every time zone. After expiry only [late renewal](design/staff-settings.md#after-expiry) is left, where it is on and the
+domain qualifies.
 
-For a NameSilo domain that expires on January 10, sending stops at 00:00 UTC on January 9. After that only
-[late renewal](design/staff-settings.md#after-expiry) is left, where it is on and the domain qualifies.
+For developers: `BillingCalendar::lastDay` decides the exact last day to order, and `RenewalRetries::sendUntil` the
+exact last moment to send.
 
 ## Price reads
 
