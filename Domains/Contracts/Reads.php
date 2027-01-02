@@ -67,8 +67,8 @@ final class Reads
     /** An issued Domains request is bound to this invoice. */
     public static function ownsInvoice(int $invoiceId): bool { return Operation::where('invoice_id',$invoiceId)->exists(); }
     /** Open renewal only. last_payment and near describe the renewal deadline enforced by the invoice gate.
-     * early_close_at is when this unpaid invoice can close sooner, in Unix seconds, or null. closing: that time has passed and it is about to be cancelled.
-     * renews_later: the domain can still renew after that.
+     * early_close_at is when this unpaid invoice can close sooner, in Unix seconds, or null. closing: that time has passed, but paying still renews the domain.
+     * RequestStatus::earlyCancellation() has the words for both.
      * agreement_id is the saved method its service renews with. */
     public static function renewalPayment(int $invoiceId, int $ownerId): ?array
     {
@@ -79,7 +79,7 @@ final class Reads
         if (!$domain || (int)$op->invoice?->user_id !== $ownerId) { return null; }
         $deadline = DomainStates::requestPayment($op, $domain, $now);
         if (isset($deadline['why'])) { return null; }
-        return ['domain'=>$domain->domain,...$deadline,'near'=>DomainStates::near($deadline['last_payment'],$now),'renews_later'=>DomainStates::renewsLater(RenewalStop::read($domain)),'agreement_id'=>$domain->service?->billing_agreement_id];
+        return ['domain'=>$domain->domain,...$deadline,'near'=>DomainStates::near($deadline['last_payment'],$now),'agreement_id'=>$domain->service?->billing_agreement_id];
     }
 
     /** Cancellation times for one owner's invoice list. Omit invoices without an early_close_at.

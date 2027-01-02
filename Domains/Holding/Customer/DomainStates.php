@@ -146,15 +146,16 @@ final class DomainStates
     public static function requestPayment(Operation $op, Domain $domain, \DateTimeImmutable $now, ?RenewalAttempt $attempt = null): array
     {
         $invoice = $op->invoice;
-        if ($domain->provider_expires_at === null || $invoice?->status !== 'pending') { return ['why'=>'unread']; }
+        if ($invoice?->status !== 'pending') { return ['why'=>'unread']; }
         if (DomainStateInputs::processing($invoice->transactions, $invoice)) { return ['why'=>'processing']; }
+        if ($domain->provider_expires_at === null) { return ['why'=>'unread']; }
         if ($hold = self::renewalHold($op, $domain, $now)) { return ['why'=>$hold]; }
         return self::paymentDates($op, $domain, $now, static fn() => RenewalCycles::canRetireUnpaid($op, [
             'domain'=>$domain, 'service'=>$domain->service, 'invoices'=>collect([$invoice]), 'items'=>$invoice->items, 'transactions'=>$invoice->transactions,
         ], $attempt));
     }
 
-    /** An optional early invoice can close without shortening the renewal window. closing: that time has passed, so the next sweep cancels it.
+    /** An optional early invoice can close without shortening the renewal window. closing: that time has passed, but the invoice can be paid until a sweep cancels it.
      * @return array{last_payment:int,early_close_at:?int,closing:bool} */
     public static function paymentDates(Operation $op, Domain $d, \DateTimeImmutable $now, \Closure $canRetire): array
     {
@@ -163,11 +164,6 @@ final class DomainStates
         if ($close !== null && ($close > $last || !$canRetire())) { $close = null; }
         return ['last_payment'=>$last, 'early_close_at'=>$close, 'closing'=>$close !== null && $close <= $now->getTimestamp()];
     }
-
-    /** Whether the domain can still renew after its early invoice closes: by the scheduled invoice, or by another early one while Auto-renew is off.
-     * $stops: the RenewalStop ledger. */
-    public static function renewsLater(array $stops): bool
-    { return match (RenewalStop::offReason($stops)) { null => true, 'owner' => SiteRules::on('early_renewal'), default => false }; }
 
     /** The last week a renewal can be paid. Until then its due day is the date to read. */
     public static function near(int $lastPayment, \DateTimeImmutable $now): bool

@@ -312,7 +312,7 @@ class AdoptDomain extends Page
                 ->extraInputAttributes(['min' => '1970-01-02', 'max' => $this->today()])->helperText('Leave blank to use today.')
                 ->extraFieldWrapperAttributes(['class' => 'domains-import-date']);
         }
-        $fields[] = Checkbox::make('stop')->extraInputAttributes(['checked' => $this->stop])->label('Do not renew')->helperText('No renewal invoice, reminder or request will go out.')->columnSpanFull();
+        $fields[] = Checkbox::make('stop')->extraInputAttributes(['checked' => $this->stop])->label('Do not renew')->helperText('No renewal invoice or request will go out. Required expiry notices still do.')->columnSpanFull();
         $rows = [Group::make($fields)->extraAttributes(['class' => 'domains-import-fields'])];
         $rows[] = $this->footer(Action::make('check')->label('Review import')->action(fn () => $this->check()), $this->refusal);
         return $rows;
@@ -365,7 +365,7 @@ class AdoptDomain extends Page
         $window = false;
         $near = !$r['do_not_renew'] && !$calendar;
         if ($r['do_not_renew']) {
-            $terms[] = Row::make('Renewal', Value::fact(Fact::words('Do not renew'), 'No invoice, reminder or renewal request.'));
+            $terms[] = Row::make('Renewal', Value::fact(Fact::words('Do not renew'), 'No renewal invoice or request. Required expiry notices still go out.'));
         } elseif (!$r['renewal_eligibility']['eligible'] && !($manual && $this->standard)) {
             $terms[] = Row::make('Renewal price', Value::fact(Fact::words('Unconfirmed'),
                 trim(AdoptionRenewalEligibility::STAFF.' '.Review::priceNotice($warning, false))))->named('import-info');

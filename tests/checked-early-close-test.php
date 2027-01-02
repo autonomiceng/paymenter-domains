@@ -84,21 +84,6 @@ same([$close->getTimestamp(), $local->format('M j, Y, g:i A T')], [$deadline['ea
     'The separate closing time agrees across both reads');
 same(1, substr_count($notice['text'], $local->format('M j, Y, g:i A T')),
     'The notice gives the actual closing time once');
-// With Auto-renew on, the scheduled invoice still comes. Off, only early renewal offers another one, and a cancellation stops both.
-$later = static function () use ($ownerPage, $payment): array {
-    $page = $ownerPage();
-    return [str_contains(DomainPage::payNotice($page, DomainPage::sheet($page))['text'], 'You can still renew'), $payment()['renews_later'] ?? null];
-};
-DB::beginTransaction();
-$offers = [$later()];
-fixtureRules($server, ['early_renewal'=>false]);
-$offers[] = $later();
-$domain->fresh()->update(['renewal_policy'=>[...($domain->fresh()->renewal_policy ?? []), 'owner_auto_renew'=>false]]);
-$offers[] = $later();
-fixtureRules($server, ['early_renewal'=>true]);
-$offers[] = $later();
-DB::rollBack();
-same([[true, true], [true, true], [false, false], [true, true]], $offers, 'The page promises a later renewal only when one can still come');
 $reason = static fn() => Labels::requestStatus($op->fresh())['reason'];
 $dueDay = StaffTime::day($shown->renewalDue);
 same([1, false], [substr_count($reason(), StaffTime::at($close)), str_contains($reason(), $dueDay)],
@@ -250,6 +235,10 @@ same([], $closures([$bill->id]), 'Processing payments have no list deadline');
 same([false, false], [str_contains($reason(), $dueDay), str_contains($reason(), StaffTime::at($close))], 'A payment on its way leaves the request no day to pay by');
 $staffPage(ViewOperation::class, $op->id)->assertSee('Payment processing')->assertDontSee($dueDay);
 same([0, 0], $dates(), 'The staff domain gives no day to pay by either');
+DB::beginTransaction();
+DB::table('domains_domains')->where('id', $domain->id)->update(['provider_expires_at'=>null]);
+same('Payment processing. Not sent yet.', $reason(), 'Nor does it without a registrar expiry');
+DB::rollBack();
 $bill->transactions()->sole()->update(['status'=>'failed']);
 same($single, $closures([$bill->id]), 'The deadline returns after a decline');
 $checkReminder();
@@ -271,8 +260,9 @@ same(null, $reminder()['invoice'], 'A required expiry notice stops asking for pa
 DB::beginTransaction();
 $bill->transactions()->delete();
 $past = $ownerPage();
-same([false, false, true, [0, 0]], [str_contains(DomainPage::payNotice($past, DomainPage::sheet($past))['text'], $past->invoiceLink['closes']),
-    str_contains($reason(), StaffTime::at($close)), $past->invoiceLink['action'] === 'pay', $dates()], 'Until the sweep runs no page names a time that has passed, and the invoice can still be paid');
+$words = 'Paying this early renewal invoice still renews the domain. If unpaid, it is cancelled soon.';
+same([$words, $words, 'pay', [0, 0]], [DomainPage::payNotice($past, DomainPage::sheet($past))['text'], $reason(), $past->invoiceLink['action'], $dates()],
+    'Until the sweep runs every page says that paying still works and none names the time that has passed');
 DB::rollBack();
 $ref = bin2hex(random_bytes(32));
 same('invoice_review', $kind->submit($user, $user->id, $domain->id, $ref, $reuse['token'])['reason'], 'The approval expires when the invoice can close');

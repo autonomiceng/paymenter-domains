@@ -162,7 +162,8 @@ final class DomainDecisions
             if ($fenced&&$open&&\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($d)) {
                 $owed=\App\Models\Invoice::findOrFail($shared['id']);
                 $name=Facts::invoiceName((int)$owed->id);$name=ctype_digit($name)?'Invoice #'.$name:$name;
-                $rest=($shared['status']==='processing'?' ('.DomainPage::invoiceWord('processing').')':'').', '.MoneyDisplay::charge((string)$owed->total, $owed->currency_code).($owed->due_at?', due '.StaffTime::day($owed->due_at):'').'.';
+                $processing=$shared['status']==='processing';
+                $rest=($processing?' ('.DomainPage::invoiceWord('processing').')':'').', '.MoneyDisplay::charge((string)$owed->total, $owed->currency_code).($owed->due_at&&!$processing?', due '.StaffTime::day($owed->due_at):'').'.';
                 // This line names the open renewal invoice and links it, so Billing does not list it again. The link
                 // becomes the row's Open invoice action; the name stays in the sentence.
                 $url=Facts::invoiceUrl((int)$owed->id);
