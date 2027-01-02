@@ -50,11 +50,11 @@ final class LedgerCheck extends \Illuminate\Console\Command
     private static function findings(): array
     {
         return [
-            'Evidence that names an attempt of another request' => [DB::table(OperationSchema::EVIDENCE.' as e')->whereNotNull('e.attempt_id')
+            'Evidence whose attempt is gone or belongs to another request' => [DB::table(OperationSchema::EVIDENCE.' as e')->whereNotNull('e.attempt_id')
                 ->whereNotExists(static fn (Builder $q) => $q->from(OperationSchema::ATTEMPTS.' as a')->join(OperationSchema::STEPS.' as s', 's.id', '=', 'a.step_id')
                     ->whereColumn('a.id', 'e.attempt_id')->whereColumn('s.operation_id', 'e.operation_id')), 'e.operation_id'],
             // The readers refuse a pointer to any other attempt (OperationAttempts::latest).
-            'Steps whose current attempt is not their latest' => [DB::table(OperationSchema::STEPS.' as s')->whereNotNull('s.current_attempt_id')
+            'Steps whose current attempt is gone or not their latest' => [DB::table(OperationSchema::STEPS.' as s')->whereNotNull('s.current_attempt_id')
                 ->whereNotExists(static fn (Builder $q) => $q->from(OperationSchema::ATTEMPTS.' as a')->whereColumn('a.id', 's.current_attempt_id')->whereColumn('a.step_id', 's.id')
                     ->whereNotExists(static fn (Builder $later) => $later->from(OperationSchema::ATTEMPTS.' as h')->whereColumn('h.step_id', 's.id')
                         ->whereColumn('h.ordinal', '>', 'a.ordinal'))), 's.operation_id'],
@@ -62,6 +62,14 @@ final class LedgerCheck extends \Illuminate\Console\Command
             'Attempts that lost their step, or are sealed without all their terms' => [DB::table(OperationSchema::ATTEMPTS.' as a')->leftJoin(OperationSchema::STEPS.' as s', 's.id', '=', 'a.step_id')
                 ->where(static fn (Builder $q) => $q->whereNull('s.id')->orWhere(static fn (Builder $sealed) => $sealed->whereNotNull('a.sealed_at')
                     ->whereAny(['a.operation_revision', 'a.request_digest', 'a.dispatch_until', 'a.authorized_amount', 'a.authorized_currency', 'a.mode'], null))), 's.operation_id'],
+            // A restore without foreign key checks can lose a parent and keep its rows. The row still holds the lost request's number.
+            'Steps whose request is gone' => [self::orphans(OperationSchema::STEPS, 'operation_id', 'domains_operations'), 'c.operation_id'],
+            'Evidence whose request is gone' => [self::orphans(OperationSchema::EVIDENCE, 'operation_id', 'domains_operations'), 'c.operation_id'],
+            // No foreign key guards this one, and the shop never deletes a domain.
+            'Requests whose domain is gone' => [self::orphans('domains_operations', 'domain_id', 'domains_domains'), 'c.id'],
         ];
     }
+
+    private static function orphans(string $child, string $column, string $parent): Builder
+    { return DB::table($child.' as c')->whereNotExists(static fn (Builder $q) => $q->from($parent.' as p')->whereColumn('p.id', 'c.'.$column)); }
 }

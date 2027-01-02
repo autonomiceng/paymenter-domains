@@ -14,6 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
 
 // Registry does not install the operation tables yet; this test installs them beside the foundation.
 FoundationSchema::install(); OperationSchema::install();
+DB::table('domains_domains')->insert(['id' => 1, 'service_id' => 1, 'user_id' => 1, 'server_id' => 1, 'registrar_key' => 'enom', 'account_fingerprint' => 'test', 'domain' => 'ledger.test',
+    'sld' => 'ledger', 'tld' => 'test', 'status' => 'active']);
 $clock = new class implements Clock {
     public DateTimeImmutable $instant;
     public function __construct() { $this->instant = new DateTimeImmutable('2026-11-25T12:00:00+00:00'); }
@@ -297,9 +299,9 @@ $check = static function (array $options = []): array {
     $command = new Paymenter\Extensions\Servers\Domains\Console\LedgerCheck; $command->setLaravel(app());
     $tester = new Symfony\Component\Console\Tester\CommandTester($command); $code = $tester->execute($options);
     preg_match_all('/^\S.*\n(?:^ .*\n)*/m', str_replace("\r", '', $tester->getDisplay()), $parts);
-    return [$code, array_map(static function (string $part): array { preg_match_all('/\d+/', $part, $numbers); return array_map(intval(...), $numbers[0]); }, array_slice($parts[0], 0, 4))];
+    return [$code, array_map(static function (string $part): array { preg_match_all('/\d+/', $part, $numbers); return array_map(intval(...), $numbers[0]); }, array_slice($parts[0], 0, 7))];
 };
-same([0, [[0], [0], [0], [0]]], $check(), 'The writer makes no row the ledger check finds');
+same([0, array_fill(0, 7, [0])], $check(), 'The writer makes no row the ledger check finds');
 $rows = static fn (): string => hash('sha256', json_encode(array_map(static fn (string $table): array => DB::table($table)->orderBy('id')->get()->all(),
     ['domains_operations', OperationSchema::STEPS, OperationSchema::ATTEMPTS, OperationSchema::EVIDENCE])));
 DB::beginTransaction();
@@ -309,7 +311,7 @@ DB::table(OperationSchema::STEPS)->where('id', $late->stepId)->update(['current_
 DB::table(OperationSchema::STEPS)->where('id', $third->stepId)->update(['current_attempt_id' => $second->attemptId]);
 DB::table(OperationSchema::ATTEMPTS)->where('id', $spent->attemptId)->update(['mode' => null]);
 $damaged = $rows();
-same([1, [[1, $cleanId], [2, $id, $lateId], [1, $spentId], [4]]], $check(),
+same([1, [[1, $cleanId], [2, $id, $lateId], [1, $spentId], [0], [0], [0], [4]]], $check(),
     'Misplaced evidence, a pointer to another step or an older attempt, and a seal without a term are each counted with their request');
 same($damaged, $rows(), 'The ledger check changes nothing');
 // A sample never passes for the whole: the count stays complete and --all names the rest.
