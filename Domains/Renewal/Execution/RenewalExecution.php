@@ -152,6 +152,8 @@ final class RenewalExecution
             ['funding' => $funding instanceof RenewalReservation ? $funding->seal() : $funding]) !== Transition::Applied) {
             throw new \DomainException('Renewal claim changed.');
         }
+        // Eloquent's UPDATE can store a later updated_at than the model keeps. The send check compares the stored row.
+        $op->refresh();
         $descriptor = new AdmittedOperation($binding, new Query($name, Action::Renew, (int) $op->term), $op->operation_key, $claim,
             $d->authority_generation, $claim, $digest, $ready->cost, new DateEvidence($op->base_expires_at->format('Y-m-d'), ExpiryPrecision::Date, 'renewal_base'));
         $this->grants[$descriptor] = [
