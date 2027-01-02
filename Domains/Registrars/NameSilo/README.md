@@ -15,6 +15,7 @@ Traps:
 
 - `acceptedAnnualActions` is empty by default. Each action needs its own accepted yearly rate.
 - An unknown cost throws. It never becomes "no price".
+- A failed read never proves that an earlier request failed.
 - An expiry is a date without a time zone, and a missing premium flag stays null.
 - A normal renewal needs exactly `Active`, an expiry at least two UTC days ahead and a current quote. It also needs the
   domain's own completed registration with its charge, or staff's price confirmation for an import.

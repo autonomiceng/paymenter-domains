@@ -27,6 +27,7 @@ instead.
 - One key covers the domain, generation, expiry and window, or the exact transfer or refund. Its claim commits before
   the mail is queued. An open claim is never sent again by itself: staff check the queue and log.
 - Queued is not delivered.
+- A credit notice never says that the registry refused, and never promises the money back in cash.
 - A failed template is tried again before the claim. A missing one, or a channel that is down, alerts staff. A channel
   or template the customer or staff turned off ends that window for good.
 - An unknown expiry or price is never guessed or shown as zero. It alerts staff. An issued invoice keeps its price, even

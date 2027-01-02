@@ -61,3 +61,4 @@ transfers always have some left.
 
 A search share above 50% or 60% takes from price reads or refreshes on a busy day. The bell warns staff at four fifths
 of search's share. Use counts for the account's identity, so a new key gets no fresh calls.
+Versions before December 28, 2026 (commit `6acb2c2e3`) ignore a saved search share and use 40%.

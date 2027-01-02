@@ -30,9 +30,11 @@ stuck one are in [support decisions](../support.md).
 - After a claim, a seal or a send it can no longer change.
 - A paid order whose code never came closes at the deadline only with proof that nothing was ever started or sent. Then
   the money goes back once: a card share to the card, the rest as account credit (`ReceiptReturns::reserve`). A code
-  that was ever saved rules this automatic return out.
+  that was ever saved rules this automatic return out. The name stays reserved until the credit is recorded.
+- The only other automatic return needs exact proof that the request ended before its seal (`OperationTerminalProof`).
 - A contact can be corrected after the deadline only when a valid code was saved before it. The request stays held for
-  staff, and nothing else reopens.
+  staff. It queues nothing, moves no deadline and opens no other field (`TransferInputs::contactsEditable`).
+- A request held for another reason, a registry 404 included, accepts no new code.
 
 ## Nameservers
 
@@ -73,7 +75,8 @@ proof and its actual charge are there. Checks stop after five polls
   pending. Anything else is unresolved.
 - A TransferOrderID is never a billing order number. Enom may bill at the send or days later, in a local time it doesn't
   name. So the order may be dated from 12 hours before the send to 14 hours after the read, and must cost exactly what
-  we authorized.
+  we authorized. An expiry on the order must agree with ours. An order without one still counts, one we can't read
+  doesn't.
 - When no single order fits, staff record the number from Enom's list. Its cost may differ and becomes the actual
   charge. Everything else must still hold in Enom's records.
 - If the reply was lost, `TP_GetOrdersByDomain` looks the order up by name. `TransferState::sentOrder` takes it only

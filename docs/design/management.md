@@ -80,6 +80,8 @@ just before the send.
 
 ## Enom
 
+- Only these changes go out: nameservers, contacts, lock, privacy on or off, forwarding, auth code email, DNS, SRV, DS
+  and glue. Turning auto-renew off at Enom goes out only as the correction of an order (`Management::checkChange`).
 - Contacts: Enom accepts a write to a role it reports as `NotCollected` and keeps nothing. A one-role change read back
   that way ends rejected. The owner form sends all four roles.
 - Nameservers: an empty list is invalid. A reset to Enom's own DNS is an explicit `use_default`, read back as its
@@ -96,12 +98,16 @@ just before the send.
 - A contact change is two requests saved together. `contact_profile` creates a new non-default profile and proves it by
   reading it back. `contacts` attaches it to the domain. Each has its own checks, slot and single send, and one runs per
   entry. Attaching can fail later, so it is confirmed by a read.
+- A profile is attached only with saved proof that our own request created it, and a fresh read under the same owner and
+  account that it isn't the default. The first request to attach it uses it up, even if it is never sent
+  (`ManagementProfiles::resolve`).
 - A profile is never updated, shared or chosen by ID from a caller. `contactUpdate` would change every domain on it.
 - When the creation reply is lost, the next read looks in the complete `contactList` for the owner's contact with
   exactly these details (`ProfileContactOperations::created`). A match is used. None ends both requests as refused, so
   the owner can save again. A failed or incomplete list proves nothing.
 - A correction linked to an order may change nameservers, contacts, privacy or auto-renew back to what the order froze.
-  It never completes, replays or settles the order. While one is sent and unanswered, it blocks the order's completion.
+  No other change gets this exception. It never completes, replays or settles the order. While one is sent and
+  unanswered, it blocks the order's completion.
 - Glue is IPv4 only, one address per host in our form (`Registrars/NameSilo/Glue`).
 
 ## Adding an adapter action

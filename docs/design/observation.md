@@ -28,7 +28,8 @@ a service, moves a billing date, refunds, releases a name or sends a write. What
 - A failed read stops that domain's turn. It is tried again after a growing wait, behind healthy names. Other unsettled
   facts stop after five reads.
 - Our own limits or a dropped result put a read off for 60 seconds and use up no try.
-- Staff start a stopped read again with **Sync now**, up to twenty times for one job. The reason is recorded.
+- **Sync now** asks for one read of an active domain. Scheduled reads that stopped need **Resume sync**, up to twenty
+  times for one job, with a recorded reason. [What staff see](../support.md#when-a-read-stopped).
 
 ## Calls a minute
 
@@ -51,8 +52,8 @@ Only a complete list, or a proved empty one, unlocks editing. The write still co
 - Each family stands alone. A DNS, SRV, DS or glue answer we can't use leaves only that one unread, and the others are
   kept. A lost connection, a refused login or an empty budget ends the read.
 - A failed family sets `observation.record_hold` with the reason. Later daily reads go on without records until a retry,
-  repaired settings or **Sync now** clears it. A failed main read sets `record_failure` as well, which closes the DNS
-  forms until a new list is saved.
+  repaired settings, **Sync now** or **Resume sync** clears it. A failed main read sets `record_failure` as well, which
+  closes the DNS forms until a new list is saved.
 - NameSilo lists DNS and DS records on any nameservers, and all glue hosts.
 - Enom can't list glue. We refresh up to 13 known hosts in turn and never call that list complete. Above 50 known hosts
   the record stage stops until staff start it. Only an exact "does not exist" removes one.

@@ -65,6 +65,9 @@ A stale daily price is quoted again for the exact name, action, term and account
 click. A changed one shows the cart notice and needs a new click. An unreadable, below-cost or too high quote stays
 blocked. An unpaid invoice checks an expired quote again without changing its amount or cost limit.
 
+The order's contact changes the customer's account details only when the customer asks for it
+(`OrderContact::saveRequested`). A cart that belongs to another signed-in customer is never reused.
+
 ## The account's turn
 
 - A price read saves the whole list first. Sold endings and those with their own price are published before the rest,

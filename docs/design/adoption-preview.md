@@ -45,10 +45,14 @@ for 120 seconds. Nothing is saved. It shows no account IDs or raw replies.
   registrar extension looks like hosting, so staff end it first.
 - Open debt, or an earlier request without proof that it was never sent, refuses.
 - Cost unknown or a price below cost only warns.
-- A native end-of-period cancellation forces **Do not renew**. The import never creates or removes one.
-- A pending import compares the expiry with its `source_expiry`. A missing source date is not replaced by a guess.
+- A native end-of-period cancellation forces **Do not renew**. The import never creates or removes one, and nobody can
+  edit or delete the one it relied on.
+- A pending import compares the expiry with its `source_expiry`, or with the registrar date already saved on the domain.
+  With neither, or when they disagree, it refuses. A date just read never fills the gap
+  (`AdoptionMapping::holdingExpiry`).
 - A TEST account works only in a shop with test payments and no Live registrar account (`AdoptionSite`). That is checked
-  again at the write and before every renewal.
+  again at the write and before every renewal. Every renewal also needs the environment recorded at the import to match
+  the account.
 
 ## Write
 
@@ -59,7 +63,8 @@ for 120 seconds. Nothing is saved. It shows no account IDs or raw replies.
    undoes it all.
 
 The domain's snapshot keeps the identity, account, expiry, staff member, reason, digest and the do-not-renew choice, and
-never changes. Repeating the same import returns it without another read. A missing or unreadable renewal choice stops
-renewal. An order date chosen by staff goes on the order and service alone, at midnight of the site's day.
+never changes. An import never replaces the proof of a domain we already hold. Repeating the same import returns it
+without another read. A missing or unreadable renewal choice stops renewal. An order date chosen by staff goes on the
+order and service alone, at midnight of the site's day.
 
 History shows the invoices of the service for its owner only. A former owner's invoices stay with them.

@@ -13,7 +13,9 @@ goes out. The first renewal is for one year. Enom checks the price automatically
 ## Turn on imports
 
 Importing is off by default. There is no panel setting: the server administrator turns it
-on in the site configuration.
+on in the site configuration. Leave it off until you tried it on a private copy of the shop: the import itself, every
+page and theme that shows the domain, and two imports at once. Turning it on sells nothing, sends nothing and chooses no
+registrar for new orders.
 
 1. Connect the registrar account, sync its prices and check that Domains sells the TLD for a year. The import refuses a
    domain it can't prove: see [how imports are checked](design/adoption-preview.md).

@@ -19,6 +19,8 @@ For changes to what we read from Enom or how we judge its answers. Differences f
 - Get a reader from `AccountBindings::reader`. It proves the account and the site. `Client` alone proves neither.
 - Contacts, expiry and renewal facts are read only after a fresh GetDomainInfo shows that we own the name.
 - A missing fact stays unknown on its own. A failed read never proves that an earlier request failed.
+- What Enom says about prices, registry questions and contacts stays on the server. Never log it, put it in diagnostics
+  or show it to customers as it came (`ReadResult`).
 - `GetBalance` proves an account: only a clean reply with a readable balance counts. It doesn't echo the login, and a
   wrong login and a wrong token look the same.
 - TEST's TLD list mixes in IDN and numeric endings, which are skipped. A list with none we support is unavailable.

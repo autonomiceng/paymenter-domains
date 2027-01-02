@@ -19,7 +19,7 @@ decimal strings: the string `"true"` or a numeric spend limit refuses sends.
 | `domains.adoption.enabled` | Off | Lets staff confirm [imports](adoption.md). |
 | `domains.provider_send_guard` | `null` | A callable asked before each registrar request: [send guard](#send-guard). |
 | `domains.support_url` | Unset | Where "Contact support" goes while tickets are off: an `http:`, `https:`, `mailto:` or `tel:` link. |
-| `domains.time_zone` | `app.timezone` | The calendar for due days and cutoffs. |
+| `domains.time_zone` | `app.timezone` | The calendar for due days and cutoffs. An invalid name means UTC. |
 | `domains.site_dns_default.nameservers` | Unset | The first default nameservers. It never moves a choice staff saved. |
 | `domains.test_payments` | Unset | `true`, or a callable returning true, when the shop takes test payments only. Imports on TEST accounts need it. |
 
@@ -36,7 +36,7 @@ Under **Domains → Settings** and on each account's page under **Registrars**.
 | **New sales**, per account | On | Off stops registrations and transfers in. Everything else goes on: [new sales](design/staff-settings.md#new-sales). |
 | **API calls**, per account | 600 a minute at Enom; search may use 40% of the day | See [call limits](design/live-activation.md#call-limits). |
 | **Late renewal** | Off | [After expiry](design/staff-settings.md#after-expiry). Turn on **Block Restorations** in NameSilo's API Manager first. Enom Live needs [evidence](#enom-late-renewal-evidence). |
-| **Early renewal** | Off | Lets owners order before the scheduled invoice: [below](#renewal-invoices). |
+| **Early renewal** | Off | Lets owners order before the scheduled invoice: [below](#renewal-invoices). Off stops new ones only. |
 | Renewal invoice days | Issued 21 and due 7 days before expiry | Whole days, `3 ≤ due < issue ≤ 365`. Issued invoices keep their amount, term and dates. An unreadable saved value refuses new invoices. |
 | Price age | 48 hours | 24 to 168. How long new orders may use a saved cost. |
 | Expiry reminder emails | On: 60, 30, 7, 3 and 1 days before, 3 after | Paid missing-code and account-credit notices go out even when this is off. |
@@ -58,6 +58,9 @@ A Live account needs one entry in its registrar's list and **Registrar requests*
 4. Sync prices and choose the TLDs to sell. TEST settings give a Live account nothing.
 5. Turn **Registrar requests** on. That [approves](design/live-activation.md) the account and binds it to this site
    for good. A copied site, another login or a login once saved as TEST is refused.
+
+Turn **Registrar requests** off before you verify a login again. Requests already sent are then only read, with their
+original request key and account. TEST results and settings copied from another site never count for a Live account.
 
 Enom entries are keyed by the lowercase login. NameSilo entries are a plain list.
 
@@ -108,6 +111,9 @@ Each Enom TEST login has a daily limit in the shared call ledger and a minute li
 login share them. **API calls → Edit** replaces both numbers. Values run from 0 to 100000. An invalid value or an
 unreadable count refuses sends. Failed and timed-out requests count. Each daily window lasts 24 hours from its first
 send. Clearing the cache resets only the minute count.
+
+Versions before December 26, 2026 (commit `cf13bdc91`) counted TEST requests in the cache. Going from or to one of them
+starts the 24 hours again. To keep the limit, stop every TEST request, reads too, for 24 hours first.
 
 Before you go back to a version without **Calls per minute**, set a changed Live value back to 600.
 

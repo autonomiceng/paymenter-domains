@@ -49,7 +49,7 @@ send.
 `GracePeriod` is a cancellation and refund window, never a late renewal window. Redemption is never renewed. NameSilo
 doesn't report it, so each expired domain is checked once a day in the registry's data. We have no restore command:
 after staff restore a domain at the registrar and a sync shows the later date, **Confirm restore** on the domain page
-saves it. An open renewal refuses that.
+saves it. An open renewal refuses that. One refunded in full doesn't.
 
 ## TLD prices
 

@@ -76,4 +76,5 @@ Unresolved notices show on the domain page. Mail handed to the queue is not proo
 ## Domain reads
 
 Reads of domains and DNS are in [observation](design/observation.md). A failed DNS read keeps the editor closed until a
-complete read. Staff see why on the domain page and can use **Sync now**.
+complete read. Staff see why on the
+domain page, with [what to do](support.md#when-a-read-stopped).
