@@ -58,10 +58,10 @@ final class LedgerCheck extends \Illuminate\Console\Command
                 ->whereNotExists(static fn (Builder $q) => $q->from(OperationSchema::ATTEMPTS.' as a')->whereColumn('a.id', 's.current_attempt_id')->whereColumn('a.step_id', 's.id')
                     ->whereNotExists(static fn (Builder $later) => $later->from(OperationSchema::ATTEMPTS.' as h')->whereColumn('h.step_id', 's.id')
                         ->whereColumn('h.ordinal', '>', 'a.ordinal'))), 's.operation_id'],
-            // OperationWriter::seal writes these six with the seal time. An attempt that lost its step counts too.
-            'Sealed attempts without all their terms' => [DB::table(OperationSchema::ATTEMPTS.' as a')->leftJoin(OperationSchema::STEPS.' as s', 's.id', '=', 'a.step_id')
-                ->whereNotNull('a.sealed_at')->whereAny(['a.operation_revision', 'a.request_digest', 'a.dispatch_until', 'a.authorized_amount',
-                    'a.authorized_currency', 'a.mode'], null), 's.operation_id'],
+            // OperationWriter::seal writes these six with the seal time.
+            'Attempts that lost their step, or are sealed without all their terms' => [DB::table(OperationSchema::ATTEMPTS.' as a')->leftJoin(OperationSchema::STEPS.' as s', 's.id', '=', 'a.step_id')
+                ->where(static fn (Builder $q) => $q->whereNull('s.id')->orWhere(static fn (Builder $sealed) => $sealed->whereNotNull('a.sealed_at')
+                    ->whereAny(['a.operation_revision', 'a.request_digest', 'a.dispatch_until', 'a.authorized_amount', 'a.authorized_currency', 'a.mode'], null))), 's.operation_id'],
         ];
     }
 }

@@ -328,11 +328,14 @@ for (; $i < 505; $i++) {
 }
 same([506, $cleanId, ...$many], $check(['--all' => true])[1][0], 'The option names every request of a finding longer than one batch');
 DB::rollBack();
-// A restore without foreign key checks can lose the step of a sealed attempt. It has no request to name and still counts.
+// A restore without foreign key checks can lose the step of an attempt. It has no request to name and still counts, sealed or not.
 Schema::withoutForeignKeyConstraints(static function () use ($check, $spent): void {
     DB::beginTransaction();
-    DB::table(OperationSchema::ATTEMPTS)->where('id', $spent->attemptId)->update(['mode' => null, 'step_id' => 999999]);
-    same([1], $check()[1][2], 'A sealed attempt that lost its step is counted');
+    $attempt = DB::table(OperationSchema::ATTEMPTS)->where('id', $spent->attemptId);
+    (clone $attempt)->update(['step_id' => 999999]);
+    same([1], $check()[1][2], 'An attempt with all its terms that lost its step is counted');
+    (clone $attempt)->update(['sealed_at' => null]);
+    same([1], $check()[1][2], 'An unsealed attempt that lost its step is counted');
     DB::rollBack();
 });
 
