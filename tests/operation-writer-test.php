@@ -291,14 +291,15 @@ try {
 } finally { DB::setDefaultConnection('sqlite'); @unlink($file); }
 
 // The ledger check passes every row the writer made above and names the request of each row it never makes.
-// Gives the exit code and, for each of the three findings, the numbers on its line: the count, then the requests.
+// Gives the exit code and the numbers of each finding, its count and then its requests, and last the total of a finished run.
+// A finding starts at the margin and its requests are indented, so the words can change.
 $check = static function (array $options = []): array {
     $command = new Paymenter\Extensions\Servers\Domains\Console\LedgerCheck; $command->setLaravel(app());
     $tester = new Symfony\Component\Console\Tester\CommandTester($command); $code = $tester->execute($options);
-    preg_match_all('/^(?:Evidence|Steps|Sealed)\b.*$/m', $tester->getDisplay(), $lines);
-    return [$code, array_map(static function (string $line): array { preg_match_all('/\d+/', $line, $numbers); return array_map(intval(...), $numbers[0]); }, $lines[0])];
+    preg_match_all('/^\S.*\n(?:^ .*\n)*/m', str_replace("\r", '', $tester->getDisplay()), $parts);
+    return [$code, array_map(static function (string $part): array { preg_match_all('/\d+/', $part, $numbers); return array_map(intval(...), $numbers[0]); }, array_slice($parts[0], 0, 4))];
 };
-same([0, [[0], [0], [0]]], $check(), 'The writer makes no row the ledger check finds');
+same([0, [[0], [0], [0], [0]]], $check(), 'The writer makes no row the ledger check finds');
 $rows = static fn (): string => hash('sha256', json_encode(array_map(static fn (string $table): array => DB::table($table)->orderBy('id')->get()->all(),
     ['domains_operations', OperationSchema::STEPS, OperationSchema::ATTEMPTS, OperationSchema::EVIDENCE])));
 DB::beginTransaction();
@@ -308,7 +309,7 @@ DB::table(OperationSchema::STEPS)->where('id', $late->stepId)->update(['current_
 DB::table(OperationSchema::STEPS)->where('id', $third->stepId)->update(['current_attempt_id' => $second->attemptId]);
 DB::table(OperationSchema::ATTEMPTS)->where('id', $spent->attemptId)->update(['mode' => null]);
 $damaged = $rows();
-same([1, [[1, $cleanId], [2, $id, $lateId], [1, $spentId]]], $check(),
+same([1, [[1, $cleanId], [2, $id, $lateId], [1, $spentId], [4]]], $check(),
     'Misplaced evidence, a pointer to another step or an older attempt, and a seal without a term are each counted with their request');
 same($damaged, $rows(), 'The ledger check changes nothing');
 // A sample never passes for the whole: the count stays complete and --all names the rest.
@@ -320,6 +321,12 @@ for ($i = 0; $i < 25; $i++) {
 }
 same([26, $cleanId, ...array_slice($many, 0, 19)], $check()[1][0], 'A long finding names its first 20 requests and counts them all');
 same([26, $cleanId, ...$many], $check(['--all' => true])[1][0], 'The option names every request');
+for (; $i < 505; $i++) {
+    $many[] = $owner = $operation('ledger-many-'.$i);
+    DB::table(OperationSchema::EVIDENCE)->insert(['operation_id' => $owner, 'attempt_id' => $done->attemptId, 'source' => 'local', 'kind' => 'reply',
+        'outcome' => 'unknown', 'authority_key' => hash('sha256', 'many-'.$i), 'evidence' => 'x']);
+}
+same([506, $cleanId, ...$many], $check(['--all' => true])[1][0], 'The option names every request of a finding longer than one batch');
 DB::rollBack();
 // A restore without foreign key checks can lose the step of a sealed attempt. It has no request to name and still counts.
 Schema::withoutForeignKeyConstraints(static function () use ($check, $spent): void {

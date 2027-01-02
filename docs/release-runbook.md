@@ -175,6 +175,9 @@ each other and changes nothing. Read its output, because findings and errors bot
 - "Ledger check finished." with records found: keep processing paused and check each request
   with the registrar. Each finding names at most 20 requests, so clearing those does not clear the
   rest. Run it with `--all` to name every one. A finding never shows that a request was not sent.
+- "Some of these have lost the step that names their request": the command cannot name those
+  requests, even with `--all`. The restore is incomplete. Keep processing paused and restore again
+  from a complete backup, or find the missing steps in one, before sending anything.
 - No "Ledger check finished" line: the command could not run and says nothing about the records.
   Fix the error it shows and run it again before restarting workers.
 
