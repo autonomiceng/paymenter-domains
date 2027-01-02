@@ -5,7 +5,7 @@ require __DIR__.'/native-app.php';
 
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\{Crypt, DB};
+use Illuminate\Support\Facades\{Crypt, DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Money, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -291,13 +291,14 @@ try {
 } finally { DB::setDefaultConnection('sqlite'); @unlink($file); }
 
 // The ledger check passes every row the writer made above and names the request of each row it never makes.
-$check = static function (): array {
+// Gives the exit code and, for each of the three findings, the numbers on its line: the count, then the requests.
+$check = static function (array $options = []): array {
     $command = new Paymenter\Extensions\Servers\Domains\Console\LedgerCheck; $command->setLaravel(app());
-    $tester = new Symfony\Component\Console\Tester\CommandTester($command); $code = $tester->execute([]);
-    preg_match_all('/: (\d+)(?:\. Requests: ([\d, ]+))?$/m', $tester->getDisplay(), $found, PREG_SET_ORDER);
-    return [$code, array_map(static fn (array $row): array => [(int) $row[1], $row[2] ?? ''], $found)];
+    $tester = new Symfony\Component\Console\Tester\CommandTester($command); $code = $tester->execute($options);
+    preg_match_all('/^(?:Evidence|Steps|Sealed)\b.*$/m', $tester->getDisplay(), $lines);
+    return [$code, array_map(static function (string $line): array { preg_match_all('/\d+/', $line, $numbers); return array_map(intval(...), $numbers[0]); }, $lines[0])];
 };
-same([0, [[0, ''], [0, ''], [0, '']]], $check(), 'The writer makes no row the ledger check finds');
+same([0, [[0], [0], [0]]], $check(), 'The writer makes no row the ledger check finds');
 $rows = static fn (): string => hash('sha256', json_encode(array_map(static fn (string $table): array => DB::table($table)->orderBy('id')->get()->all(),
     ['domains_operations', OperationSchema::STEPS, OperationSchema::ATTEMPTS, OperationSchema::EVIDENCE])));
 DB::beginTransaction();
@@ -307,10 +308,26 @@ DB::table(OperationSchema::STEPS)->where('id', $late->stepId)->update(['current_
 DB::table(OperationSchema::STEPS)->where('id', $third->stepId)->update(['current_attempt_id' => $second->attemptId]);
 DB::table(OperationSchema::ATTEMPTS)->where('id', $spent->attemptId)->update(['mode' => null]);
 $damaged = $rows();
-same([1, [[1, (string) $cleanId], [2, "$id, $lateId"], [1, (string) $spentId]]], $check(),
+same([1, [[1, $cleanId], [2, $id, $lateId], [1, $spentId]]], $check(),
     'Misplaced evidence, a pointer to another step or an older attempt, and a seal without a term are each counted with their request');
 same($damaged, $rows(), 'The ledger check changes nothing');
+// A sample never passes for the whole: the count stays complete and --all names the rest.
+$many = [];
+for ($i = 0; $i < 25; $i++) {
+    $many[] = $owner = $operation('ledger-many-'.$i);
+    DB::table(OperationSchema::EVIDENCE)->insert(['operation_id' => $owner, 'attempt_id' => $done->attemptId, 'source' => 'local', 'kind' => 'reply',
+        'outcome' => 'unknown', 'authority_key' => hash('sha256', 'many-'.$i), 'evidence' => 'x']);
+}
+same([26, $cleanId, ...array_slice($many, 0, 19)], $check()[1][0], 'A long finding names its first 20 requests and counts them all');
+same([26, $cleanId, ...$many], $check(['--all' => true])[1][0], 'The option names every request');
 DB::rollBack();
+// A restore without foreign key checks can lose the step of a sealed attempt. It has no request to name and still counts.
+Schema::withoutForeignKeyConstraints(static function () use ($check, $spent): void {
+    DB::beginTransaction();
+    DB::table(OperationSchema::ATTEMPTS)->where('id', $spent->attemptId)->update(['mode' => null, 'step_id' => 999999]);
+    same([1], $check()[1][2], 'A sealed attempt that lost its step is counted');
+    DB::rollBack();
+});
 
 $nativeSuccessful = true;
 echo "Domains operation writer: claims, seals, grants, replies, reads and evidence passed.\n";

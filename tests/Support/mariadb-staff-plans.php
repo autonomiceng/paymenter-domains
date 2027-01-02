@@ -1,5 +1,5 @@
 <?php
-// MariaDB plans of the staff domain list, request list and alert counts beside a long history. No registrar calls.
+// Rows MariaDB reads for the staff domain list, request list and alert counts beside a long history. No registrar calls.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/mariadb-bootstrap.php';
@@ -60,37 +60,50 @@ foreach (['domains_operations',OperationSchema::STEPS,OperationSchema::ATTEMPTS,
     DB::select('ANALYZE TABLE '.$table); // Plans follow saved statistics, so take them once the rows are in.
 }
 
-// The one read of every request a list needs. Exact SQL, so another has to be added here with its reason.
-$whole=['select distinct action from domains_operations'=>'The Type filter lists the kinds of request.'];
-$scans=static function(Closure $read) use ($whole): array {
+// Queries that need every request, by page, as exact SQL. Another has to be added here with its reason.
+// The Type filter lists the kinds of request there are.
+$types='select distinct action from domains_operations';
+// The unfiltered list's pager shows how many requests there are. MariaDB reads them through the domain index, a few for each domain.
+$total='select count(*) as aggregate from domains_operations where exists (select * from domains_domains where domains_operations.domain_id = domains_domains.id'
+    .implode('',array_map(static fn(string $key)=>" and domains_domains.$key = domains_operations.$key",['service_id','server_id','registrar_key','account_fingerprint','authority_generation'])).')';
+$whole=['request list'=>[$types,$total],'request list, needs staff'=>[$types]];
+/** Rows each query text makes MariaDB read, added up over the page, so small reads repeated by a join or by the page count in full. */
+$measure=static function(Closure $read): array {
     DB::flushQueryLog(); DB::enableQueryLog();
     try { expect((bool)$read(),'Fixture: the read finds something'); $log=DB::getQueryLog(); } finally { DB::disableQueryLog(); DB::flushQueryLog(); }
-    $found=[]; $explained=0;
+    $rows=[];
     foreach ($log as $query) {
         if (!str_starts_with(ltrim($query['query'],'('),'select ')) { continue; }
-        $sql=str_replace('`','',$query['query']); $explained++;
-        foreach (DB::select('EXPLAIN '.$query['query'],$query['bindings']) as $row) {
-            // Only the history tables hold this many rows, and reading them through an index that matches most of them is no better.
-            if ((int)$row->rows>=HISTORY/4&&!isset($whole[$sql])) { $found[]="$row->table, $row->type, $row->rows rows: $sql"; }
-        }
+        DB::statement('FLUSH STATUS'); DB::select($query['query'],$query['bindings']);
+        $count=array_column(DB::select("SHOW SESSION STATUS LIKE 'Handler_%'"),'Value','Variable_name');
+        $sql=str_replace('`','',$query['query']);
+        // A row that a pushed index condition rejects is read too, but only the icp counters have it.
+        $rows[$sql]=($rows[$sql]??0)+$count['Handler_icp_attempts']-$count['Handler_icp_match']
+            +array_sum(array_filter($count,static fn(string $name)=>str_starts_with($name,'Handler_read_'),ARRAY_FILTER_USE_KEY));
     }
-    return [$explained,array_values(array_unique($found))];
+    return $rows;
 };
 $viewer=staffUser([Staff::VIEW,'admin.domains.manage']); Auth::setUser($viewer);
-$list=static fn(string $page,array $filters=[])=>static fn()=>Livewire::actingAs($viewer)->test($page)->update(updates:$filters)->assertSuccessful();
+$list=static fn(string $page,array $filters=[])=>static fn()=>Livewire::actingAs($viewer)->withQueryParams(['filters'=>$filters])->test($page)->assertSuccessful();
 $pages=[
     'domain alert count'=>static fn()=>DomainQueries::openAlertCount(Domain::query()),
     'request count'=>static fn()=>OperationResource::getNavigationBadge(),
     'domain list'=>$list(ListDomains::class),
-    'domain list, open alerts'=>$list(ListDomains::class,['tableFilters.alerts.isActive'=>true]),
+    'domain list, open alerts'=>$list(ListDomains::class,['alerts'=>['isActive'=>true]]),
     'request list'=>$list(ListOperations::class),
-    'request list, needs staff'=>$list(ListOperations::class,['tableFilters.status.values'=>OperationResource::NEEDS_STAFF]),
+    'request list, needs staff'=>$list(ListOperations::class,['status'=>['values'=>OperationResource::NEEDS_STAFF]]),
     'domains staff must act on'=>static fn()=>Reads::flaggedDomains(),
 ];
-$explained=$failures=[];
+$most=$failures=[];
 foreach ($pages as $name=>$read) {
-    [$explained[$name],$found]=$scans($read);
-    foreach ($found as $line) { $failures[]="$name: $line"; }
+    $rows=$measure($read);
+    foreach ($whole[$name]??[] as $sql) {
+        // Reading the history once is what these need. Less means the query has changed or the counters missed rows.
+        expect(($rows[$sql]??0)>=HISTORY&&$rows[$sql]<1.5*HISTORY,"$name reads the history once for: $sql, actual: ".($rows[$sql]??'not run'));
+        unset($rows[$sql]);
+    }
+    $most[$name]=max($rows);
+    foreach ($rows as $sql=>$n) { if ($n>=0.75*HISTORY) { $failures[]="$name: $n rows: $sql"; } }
 }
-if ($failures) { throw new RuntimeException("Staff pages read most of a history table:\n".implode("\n",$failures)); }
-echo json_encode(['complete'=>true,'prefix'=>'','explained'=>$explained])."\n"; $nativeSuccessful=true;
+if ($failures) { throw new RuntimeException("Staff pages read most of the history:\n".implode("\n",$failures)); }
+echo json_encode(['complete'=>true,'prefix'=>'','most_rows'=>$most])."\n"; $nativeSuccessful=true;

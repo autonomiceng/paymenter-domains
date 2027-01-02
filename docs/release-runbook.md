@@ -164,10 +164,19 @@ physical calls. A TEST receipt never qualifies live writes.
 
 Before reopening the application, restore the matching database, files and encryption
 keys from a backup whose restore has been rehearsed. Verify retained identities, money,
-schema and the catalogue activation receipt, and run `php artisan domains:ledger-check`,
-before restarting workers. The command counts registrar request records that contradict
-each other, names their requests and changes nothing. On a nonzero exit keep processing
-paused and check those requests with the registrar. It never shows that a request was not sent.
+schema and the catalogue activation receipt before restarting workers.
+
+Then, still before restarting workers, check the request records if the restored package can:
+`php artisan list domains` shows `domains:ledger-check`. An older package does not have it. Skip
+this check there; that is no fault of the restore. The command counts records that contradict
+each other and changes nothing. Read its output, because findings and errors both exit nonzero:
+
+- "Ledger check finished. Records found: 0.": go on.
+- "Ledger check finished." with records found: keep processing paused and check each request
+  with the registrar. Each finding names at most 20 requests, so clearing those does not clear the
+  rest. Run it with `--all` to name every one. A finding never shows that a request was not sent.
+- No "Ledger check finished" line: the command could not run and says nothing about the records.
+  Fix the error it shows and run it again before restarting workers.
 
 The first restarted entry point crosses the simple-restore boundary, even while web
 maintenance is still active. After any new obligation, credit, native write or provider
