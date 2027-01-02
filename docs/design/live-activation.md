@@ -17,7 +17,7 @@ There is no second step and no approval per feature.
 
 1. The balance is read once, outside locks.
 2. Under the lock, and in one transaction, it checks that the dialog is current, the person's right, and that the site,
-   dated answer, balance, worker, payment hooks, limits and prices are ready.
+   dated answer, balance, worker, payment hooks, limits, prices and invoice days are ready.
 3. It binds the account to this site, if no site holds it, and saves the history rules, the approval and On.
 
 A refusal saves nothing and names what to fix. Turning off checks nothing, so an account that can't be read can still be
