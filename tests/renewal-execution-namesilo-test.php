@@ -34,6 +34,23 @@ $registrationCorrection=$produceCorrection();
 same(['auto_renew_off',$result->operation_key],[$registrationCorrection?->action,$registrationCorrection?->policy['management']['correction']??null],'The registration schedules its own auto-renew correction');
 same('succeeded',$managementEngine->run($registrationCorrection->id,$managementDriver,Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background)->state,'The registration correction completes before the renewal');
 same(null,$produceCorrection(),'No correction is due before the renewal');
+// A new second starts inside the seal's save: after Eloquent dates the model, before it dates the UPDATE.
+$sealAcrossSecond=static function(Closure $send): Operation {
+    $dates=new class(Illuminate\Support\Facades\Date::now()->startOfSecond()) extends Carbon\Factory {
+        public ?int $left=null;public bool $crossed=false;
+        public function __construct(private Illuminate\Support\Carbon $at){parent::__construct();}
+        public function now($timezone=null): Illuminate\Support\Carbon
+        {
+            if($this->left!==null&&$this->left--===0){$this->at=$this->at->copy()->addSecond();$this->crossed=true;}
+            return $this->at->copy();
+        }
+    };
+    Operation::updating(static function(Operation $op)use($dates):void {if(!$dates->crossed&&$op->isDirty('state')&&$op->state==='pending'){$dates->left=1;}});
+    Illuminate\Support\Facades\Date::useFactory($dates);
+    try{$sent=$send();}finally{Illuminate\Support\Facades\Date::useDefault();}
+    expect($dates->crossed,'The seal crossed a second');
+    return $sent;
+};
 for ($cycle=0;$cycle<2;$cycle++) {
     $year = 2027+$cycle;
     $renewal = $paidRenewal($year);
@@ -93,7 +110,7 @@ for ($cycle=0;$cycle<2;$cycle++) {
         $limiter->remaining=100;$clock->instant=$clock->now()->modify('+26 seconds');$wire->commands=[];
         Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
         return $engine->run($renewal->id,$writer);
-    }):$engine->run($renewal->id,$writer);
+    }):$sealAcrossSecond(static fn()=>$engine->run($renewal->id,$writer));
     same('pending',$sentRenewal->state,'No-ID renewal acknowledged after all required reads recover without staff release');
     same(8,count($wire->commands),'Full status, margin, flags and balance repeated before send');
     same($year.'-10-18',$holding->fresh()->provider_expires_at->format('Y-m-d'),'Acknowledgement is not expiry');
