@@ -1,73 +1,63 @@
-# Receipt returns
+# Returning payments
 
-Domains returns proved unsent failed orders through `Money/StripeGateway.php`, its only AE Stripe caller.
-The configured native AE Stripe gateway owns its receipt ledger and returns. Its
-[Caller contract](https://github.com/autonomiceng/paymenter-stripe/blob/main/docs/receipt-returns.md#caller-contract)
-defines the service methods. [StripeGateway::checked](../Domains/Money/StripeGateway.php) requires
-an `AeStripe` gateway row and an available `Contracts\ReceiptOwner` interface. It resolves the configured
-gateway through Paymenter and accepts it only if it implements that interface.
-Native payments from other gateways return as atomic account credit. A known AE Stripe gateway with an incomplete
-or unreadable contract refuses money authority instead of falling back to credit, for payments from other gateways
-too, because AE can hold a payment before any native row shows it. Domains checks with AE before closing an unpaid
-registration or transfer and before closing or replacing renewal debt. If a payment is open, `Renewal/PaymentClearance`
-rolls back the decision and asks AE to clear the invoice outside the locks. Only a clear answer allows a fresh decision
-under the locks. A successful payment, funds in flight or an unavailable answer leaves the order in place.
+For changes to how a paid order that never went out is paid back. Read this before you touch `Domains/Money/`.
 
-For unpaid closure and replacement, deleting the gateway in Paymenter and removing its files leaves only the native
-payment checks. If the files remain, Domains still checks the deleted gateway for outstanding payments. If a configured
-gateway, even a disabled one, is missing its code or cannot read its records, the order stays open. Staff see a request
-to repair AE Stripe and the background job reports `ae_stripe_repair_required`.
-Domains checks for lost disputes separately, holding the account and retaining recovery when a loss can be read.
+| To change | Start at | Test |
+| --- | --- | --- |
+| Any call to AE Stripe | `Money/StripeGateway.php`, the only caller | `tests/paired/` |
+| Proof that money may go back | `Money/Returns/RefundProof` | `tests/native-paid-refunds-test.php` |
+| The return itself | `ReceiptReturns`, `CreditsRejectedRequests` | `tests/native-paid-refunds-test.php` |
+| A dispute | `DisputeRecoveries` | `tests/refunds-test.php` |
+| An order without registrar funds | `Money/Allocations/FundsWaits` | `tests/balance-retry-test.php` |
 
-If a locked Close needs a card share, Domains rolls it back, checks each receipt's owner outside the locks, then retries
-inside the gateway scope, checking the exact receipt, owner and amount under the locks. The allocation and local
-plan commit together, and the plan must match the owner's ledger before commit. The gateway sends after commit. Each
-operation/receipt return has one stable namespaced key.
-For closed-invoice receipts, the receipt owner exposes the gateway's automatic full return under `excess`. Domains adopts each exact
-positive receipt and reads that automatic allocation from the ledger; it never calls allocate for it or issues local credit. The
-adoption writes a once-only `closed_adoption` evidence row naming the request and receipt; only that request counts the return.
-A closed receipt without `excess` gets its own reserved key.
-A missing automatic result needs durable repair, not a second entitlement. Adoption also works when the
-positive receipt and completed negative row arrive before Domains sees either. Incremental native non-AE gateway
-payments continue through the atomic credit bridge. The automatic key is isolated in the adapter. Completed automatic receipt/reversal pairs are expected closure
-activity; unrelated adjustments still raise review.
-The gateway must serialize allocations against that receipt, including excess payments and other callers,
-perform refund I/O idempotently, reconcile unknown results, and recover interrupted returns automatically.
+## Rules
 
-Domains keeps no copy of return state. Every reader takes the owner's ledger row (`reserved`, `pending`, `review`,
-`refunded`, `credited` or `void`) joined with native postings through `InvoiceMoney::record()`. A plan allocation
-missing from the ledger, or with another amount, is unreadable: never complete and never available funds. Refunded
-and credited rows are complete only with exactly one negative succeeded native transaction whose identity is the
-row's `return_key`; that pair tells completed returns from unrelated reversals on a shared invoice. A later bank
-failure or a replacement refund may change the state or refund ID. Domains reads the change, never reallocates an
-existing return, and leaves fallback money and customer notices with the gateway.
-A void shows no send, refund ID or recheck. It certifies that the gateway never sent that key and a recorded reversal blocks it, not that all other reversals are known.
-After the account and receipt holds clear, the refund sweep credits at most the remaining undisputed share once. The
-credit and its write-once `void_release` evidence row (allocation key and credited minor, possibly zero) commit
-under the same locks. Each recorded loss requires the staff hold release.
+- Money goes back only with proof that nothing was sent, or that the registrar finally refused.
+- It goes back once. AE Stripe returns card shares to the card under one key per request and receipt. Everything else
+  becomes account credit.
+- When AE Stripe exists but can't be read, nothing is decided, for other gateways' payments too: it can hold a payment
+  that no native row shows yet. Repair it. Never fall back to credit, and never clear a plan or refund by hand to get
+  around a `refund_repair` alert. Restore the records, and the refund sweep tries again.
+- An amount returned by the worker is an observation, not an instruction to pay.
 
-A renewal closed because its domain left returns the same way: `HoldingDeparture` posts the account credit and reserves the
-card shares in its one decision, and money that arrives later follows `ReceiptReturns::close`. So does a payment on the
-zero invoice of a complimentary order, which waits until every return is settled.
+AE Stripe's side is its
+[caller contract](https://github.com/autonomiceng/paymenter-stripe/blob/main/docs/receipt-returns.md#caller-contract).
+`StripeGateway::checked` accepts only a gateway that implements `Contracts\ReceiptOwner`.
 
-Local credit, receipt plans and append-only return markers commit under owner/invoice/operation locks. On a
-failed proof or an unreadable owner ledger, `refund_repair` is retained in the domain obligation alerts. Review the
-request and native invoice owner, issued line and signed adjustments; restore authoritative records through
-their supported repair workflow, then the ordinary refund sweep retries. Never clear a plan or issue an
-independent refund/credit to work around it. A positive amount returned by the worker is an observation, not
-an instruction to pay it again.
+## Closing an unpaid order
 
-The first actual registrar funds shortage starts a frozen three-day acquisition deadline. Read failures do
-not start that timer. Readmission, claim and final seal all refuse elapsed waits. The bounded sweep closes
-only requests whose complete current no-send proof and funding still hold. Changed or possibly sent work
-gets `funds_wait_review`, without a return. Renewals immediately record `renewal_funds` and retain the ordinary
-provider-safe boundary from admission (the exact Enom expiry, or NameSilo's ordinary margin).
-They may retry until that boundary, regardless of elapsed days. At the boundary a paid, definitely-unsent
-funds-short renewal closes, cancels its invoice to fence collection, and uses the same once-only return path.
-Unknown attempts or missing retained deadline evidence stay in review. This does not authorize a replacement
-cycle or a later grace renewal. No grace deadline is invented here.
+Domains asks AE Stripe before it closes an unpaid order or closes or replaces a renewal invoice. If a payment is open,
+`Renewal/PaymentClearance` rolls back and asks AE Stripe to clear it outside the locks. Only a clear answer allows a new
+decision. A payment that succeeded, is on its way or can't be read leaves the order.
 
-Expiry-retired renewals return incremental positive net settlements, less earlier local credits, completed
-native returns and pending receipt allocations. A reversal beyond the remaining funds needs repair, never an
-automatic customer debit. Overdue local credit notices retain their original delivery identity and recover
-only when no handoff occurred; uncertain delivery stays under review.
+If the gateway was deleted and its files are gone, only native payments are checked. If its files are still there, it is
+asked. A configured gateway with missing code, even a disabled one, keeps the order open and reports
+`ae_stripe_repair_required`.
+
+## A return with a card share
+
+1. The locked close stops, the owner of each receipt is checked outside the locks, and the close runs again.
+2. The exact receipt, owner and amount are checked under the locks. The plan and AE Stripe's allocation commit together
+   and must match.
+3. AE Stripe sends after the commit. It owns retries, bank failures and the customer's notices.
+
+Domains keeps no copy of the state. It reads AE Stripe's row (`reserved`, `pending`, `review`, `refunded`, `credited` or
+`void`) with the native transactions (`InvoiceMoney::record()`). A return is complete only with exactly one negative
+transaction under its `return_key`. A missing row or another amount is unreadable, never complete.
+
+- **Money that arrives after closing.** AE Stripe returns it by itself as `excess`. Domains adopts that once with a
+  `closed_adoption` row and never allocates it again. Other gateways' payments become credit.
+- **A `void` return** proves only that this key was never sent, because of a recorded reversal. After the holds clear,
+  the sweep credits the undisputed rest once (`void_release`). Each lost dispute needs staff to release the hold.
+- **A domain that left** (`HoldingDeparture`) and a payment on a free order's $0 invoice go back the same way.
+
+## No funds at the registrar
+
+- **Registration or transfer.** The first real shortage starts a three-day limit. A failed balance read doesn't. At the
+  end, only an order with complete proof and funding is paid back. A changed or possibly sent one gets
+  `funds_wait_review`.
+- **Renewal.** It records `renewal_funds` and tries until the registrar's safe last moment, whatever the days. Then an
+  unsent one closes, cancels its invoice and is paid back. A possibly sent one, or one without a saved deadline, stays
+  for review. It authorizes no new invoice and no late renewal.
+- Later payments on a closed renewal go back too, less what was returned before. A reversal beyond the rest needs
+  repair and is never taken from the customer.
