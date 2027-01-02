@@ -62,11 +62,10 @@ and end its test services, or start with a clean database.
    The new order and service start on that date in the shop’s calendar. Leave it blank
    to record the current time. Order counts follow this date. Renewal dates follow the
    registrar expiry.
-4. Choose **Do not renew** to stop renewal invoices and renewal requests. Expiry notices
-   that ICANN requires still go out while reminders are on.
-   An existing stop stays in force. Select **Review import** to check the order date, expiry, price,
-   invoice dates and any warnings. The annual charge includes tax. Complimentary renewals
-   require current funding approval and the same registrar price checks.
+4. Choose **Do not renew** to stop renewal invoices and renewal requests. Expiry notices that ICANN requires still go
+   out while reminders are on and the [schedule](settings.md#staff-settings) keeps their days. An existing stop stays in
+   force. Select **Review import** to check the order date, expiry, price, invoice dates and any warnings. The annual
+   charge includes tax. Complimentary renewals require current funding approval and the same registrar price checks.
 5. Select **Import domain** within two minutes to assign the domain. This checks the registrar again. Changed
    details require a fresh review. **Back** keeps your edits. **Cancel** on the form returns to the list.
    If you lose the reply, look up the name in Domains before trying again.

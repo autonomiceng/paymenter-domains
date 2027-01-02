@@ -16,8 +16,8 @@ in [settings](../settings.md#staff-settings).
 ICANN's Expired Registration Recovery Policy (2.1.1 and 2.1.2) requires a notice about a month and a week before expiry
 and one within five days after. While we hold the name and know its expiry, those three go out in every billing state,
 as long as reminders are on and the schedule keeps those days. Only the last must say how to renew. Without invoice or
-auto-renew facts the plain text goes out. Nothing goes out before expiry while a paid renewal is unfinished or
-unconfirmed.
+auto-renew facts the plain text goes out. Before expiry nothing goes out while a paid renewal waits, runs or is
+unconfirmed. A held renewal still gets the plain text.
 
 Notices about a missing auth code and recorded account credit go out even when reminders are off. A missing code is
 asked for before the thirty-day deadline and once more in the last week. Credits older than two days alert staff

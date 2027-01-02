@@ -144,7 +144,7 @@ reached the registrar on the account page. Clicks in the browser show too few.
 | --- | --- |
 | Registration | Unpaid or partly paid sends nothing. A paid request sends once, whatever the worker repeats. |
 | Daily limit | A low limit refuses before the send and keeps its count. Reads go on when calls return. A held write goes out only through **Release hold**. |
-| Renewal invoices | Right at the issue day, the due day and after it. Scheduled ones stop once the notice no longer fits. **Renew now** is refused after the [last day to order](settings.md#last-day-to-order). A repeated request reuses the invoice. |
+| Renewal invoices | Right at the issue day, the due day and after it. Scheduled ones stop once the notice no longer fits. After the [last day to order](settings.md#last-day-to-order) and before expiry, a new ordinary renewal is refused when the cycle has no invoice yet. A repeated request reuses the invoice. |
 | Auto-renew | Off cancels the unpaid invoice and calls no registrar. On gives one new invoice. |
 | Second renewal | After one renewal completes, the next cycle bills too. |
 | Payment | Credit, a manual payment, a decline, a partial payment and a timeout. Only settled full funding sends. An unknown payment is never charged again. |
