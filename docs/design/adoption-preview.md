@@ -27,7 +27,8 @@ the commands below. A general reader can't be used for imports. Nothing retries.
 - **NameSilo, one name.** One `getDomainInfo`. It proves that the account holds the name. NameSilo has no domain
   reference, so that stays null, and the expiry stays a date without a time zone. Contacts are not imported.
 
-Refused: an unknown account or reference, unclear or past expiry, expiry over ten years ahead, auto-renew on or unknown
+Refused: an unknown account or reference, unclear or past expiry, a local time without a known
+zone, expiry over ten years ahead, auto-renew on or unknown
 at the registrar, hold, redemption or any unknown state, and a name not proved ordinary. NameSilo also needs a complete
 nameserver list and the exact state Active.
 

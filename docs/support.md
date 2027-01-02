@@ -29,7 +29,7 @@ Never use these as proof:
 | A free renewal above its cost limit, or cost unknown | Leave it held and read the current cost. Approve the exact new quote with a reason, or leave it. Never assume zero. |
 | Auto Pay is pending or unclear | Look at AE Stripe's original payment and the native transactions. A reservation is not a payment. Never charge again. |
 | Auto-renew is off, or a late Renew now | The owner's switch is separate from a staff stop and a cancellation. From the expiry date an order needs [late renewal](design/staff-settings.md#after-expiry) or support. |
-| A paid renewal that is late | Keep the invoice, the expected expiry and the original account. Check what the registrar says now. Never buy an extra year to clear it. |
+| A paid renewal that is late | Keep the invoice, the expected expiry and the original account. Check what the registrar says now. Turning Auto-renew off or changing the registrar does not cancel it. Never buy an extra year to clear it. |
 | A cancelled or suspended native service | Keep the domain's history and reservation. Cancellation does not prove that nothing was bought. |
 | The customer, order or service is gone | Stop work on the domain and look at the saved discrepancy. Don't recreate or reassign it from what a registrar reports. |
 | DNS or other records could not be read | The last complete list is kept. Follow [the reason on the page](#when-a-read-stopped), then wait for a complete read before editing. |

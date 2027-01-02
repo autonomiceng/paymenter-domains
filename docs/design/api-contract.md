@@ -140,7 +140,7 @@ NameSilo recommended `auto_renew=0` here but doesn't document it, so completion 
 
 | Command | Notes |
 | --- | --- |
-| [contactAdd](https://www.namesilo.com/api-reference/pages?uid=contact/contact-add) | Needs name, address, city, state, postcode, country, email and phone. Gives `contact_id`. |
+| [contactAdd](https://www.namesilo.com/api-reference/pages?uid=contact/contact-add) | Needs name, address, city, state, postcode, country, email and phone. A US or CA phone is ten digits without a country code. Gives `contact_id`. |
 | [contactList](https://www.namesilo.com/api-reference/pages?uid=contact/contact-list) | `contact_id` or `offset`, 1000 at a time. One ID gives an object, the list gives a list. |
 | [contactDomainAssociate](https://www.namesilo.com/api-reference/pages?uid=contact/contact-domain-associate) | At least one role. Queued, and may fail later, so it is read back. |
 | [contactUpdate](https://www.namesilo.com/api-reference/pages?uid=contact/contact-update) | Changes every domain on that contact. We never send it. |
