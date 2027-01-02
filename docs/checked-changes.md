@@ -148,16 +148,20 @@ For reuse, the original order fixes the closing instant and approval checks that
 An invoice already eligible to close needs the domain page.
 
 On the invoice page use `Reads::renewalPayment($invoiceId, $ownerId)`. It returns null while
-payment is processing or the invoice is no longer payable. When `early_close_at` is present,
-show when the unpaid invoice closes in the customer's time zone. The domain keeps its expiry
-and the invoice keeps its due day. The owned domain gives the local closing time in
-`invoiceLink['closes']`. The regular renewal deadline (`last_payment`, locally
-`invoiceLink['pay_by']`) and its last week (`near`) stay the same. Missing the early
-invoice still leaves the regular renewal available.
+payment is processing or the invoice is no longer payable. When `early_close_at` is present, read
+`closing` too. While it is false, show in the customer's time zone when the unpaid invoice closes.
+Once it is true that time has passed: show no time, keep the payment button, and say that the
+invoice can still be paid and will be cancelled soon if it isn't.
+`RequestStatus::earlyCancellation($at, $closing)` has both sentences. Do not promise that the domain
+can renew later, because an open invoice does not settle that. The owned domain gives the local
+time in `invoiceLink['closes']` and the same flag in `invoiceLink['closing']`. The domain keeps its
+expiry and the invoice keeps its due day. The regular renewal deadline (`last_payment`, locally
+`invoiceLink['pay_by']`) and its last week (`near`) stay the same.
 
 For one owner's invoice list, call `Reads::earlyRenewalClosures($invoiceIds, $ownerId)` once
 per page. It returns the same `early_close_at` Unix seconds keyed by invoice id. Invoices
-without an early cancellation time are omitted.
+without an early cancellation time are omitted. When a time has already passed,
+show none in the list.
 
 Tax follows the full invoice line and any saved tax rate. A gateway payment with an open result
 blocks reuse even before a payment appears on the invoice.

@@ -237,7 +237,7 @@ $staffPage(ViewOperation::class, $op->id)->assertSee('Payment processing')->asse
 same([0, 0], $dates(), 'The staff domain gives no day to pay by either');
 DB::beginTransaction();
 DB::table('domains_domains')->where('id', $domain->id)->update(['provider_expires_at'=>null]);
-same('Payment processing. Not sent yet.', $reason(), 'Nor does it without a registrar expiry');
+same('Waiting for the payment to clear. Not sent yet.', $reason(), 'Nor does it without a registrar expiry');
 DB::rollBack();
 $bill->transactions()->sole()->update(['status'=>'failed']);
 same($single, $closures([$bill->id]), 'The deadline returns after a decline');
@@ -260,7 +260,7 @@ same(null, $reminder()['invoice'], 'A required expiry notice stops asking for pa
 DB::beginTransaction();
 $bill->transactions()->delete();
 $past = $ownerPage();
-$words = 'Paying this early renewal invoice still renews the domain. If unpaid, it is cancelled soon.';
+$words = 'This early renewal invoice can still be paid. If unpaid, it will be cancelled soon.';
 same([$words, $words, 'pay', [0, 0]], [DomainPage::payNotice($past, DomainPage::sheet($past))['text'], $reason(), $past->invoiceLink['action'], $dates()],
     'Until the sweep runs every page says that paying still works and none names the time that has passed');
 DB::rollBack();

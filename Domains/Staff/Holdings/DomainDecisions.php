@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
+use App\Enums\InvoiceTransactionStatus;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
@@ -127,7 +128,7 @@ final class DomainDecisions
         $now=app(Clock::class)->now();$state=str_ends_with($d->status,'_pending')?null:DomainStates::project($d,$in=$edits['reads']??DomainStateInputs::one($d),$now);$shared=$state?->invoiceLink;$open=$shared['open']??false;
         $other=isset($shared['status'])&&($open||$shared['paid'])?null:DB::table('domains_operations as o')->join('invoices as i','i.id','=','o.invoice_id')->where('o.domain_id',$d->id)
             ->where('o.service_id',$d->service_id)->where('i.status','pending')->where(fn($q)=>$q->where('o.action','!=','renew')->when($pending,fn($q)=>$q->orWhereNotIn('o.state',RequestStatus::FINISHED)))->max('i.id');
-        $invoice=$other===null?(isset($shared['status'])?$shared:null):['id'=>(int)$other,'status'=>'pending','action'=>'open'];
+        $invoice=$other===null?(isset($shared['status'])?$shared:null):['id'=>(int)$other,'status'=>DB::table('invoice_transactions')->where('invoice_id',$other)->where('status',InvoiceTransactionStatus::Processing->value)->exists()?'processing':'pending','action'=>'open'];
         if ($policy!==null&&!self::ended($d)) {
             $unread=self::CHECK_KEY; try { $renewal=RenewalStop::read($d); } catch (\Throwable $error) { $renewal=null; $unread=self::nextStep(self::unreadable($error,(int)$d->id)); }
             $cancel=$renewal&&$renewal['cancel']->contains('service_id',$d->service_id);
@@ -162,7 +163,8 @@ final class DomainDecisions
             if ($fenced&&$open&&\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($d)) {
                 $owed=\App\Models\Invoice::findOrFail($shared['id']);
                 $name=Facts::invoiceName((int)$owed->id);$name=ctype_digit($name)?'Invoice #'.$name:$name;
-                $processing=$shared['status']==='processing';
+                // Past the last payment day the status reads review, also with a payment on its way.
+                $processing=$in->paymentProcessing($owed);
                 $rest=($processing?' ('.DomainPage::invoiceWord('processing').')':'').', '.MoneyDisplay::charge((string)$owed->total, $owed->currency_code).($owed->due_at&&!$processing?', due '.StaffTime::day($owed->due_at):'').'.';
                 // This line names the open renewal invoice and links it, so Billing does not list it again. The link
                 // becomes the row's Open invoice action; the name stays in the sentence.

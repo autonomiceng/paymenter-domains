@@ -67,7 +67,7 @@ final class Reads
     /** An issued Domains request is bound to this invoice. */
     public static function ownsInvoice(int $invoiceId): bool { return Operation::where('invoice_id',$invoiceId)->exists(); }
     /** Open renewal only. last_payment and near describe the renewal deadline enforced by the invoice gate.
-     * early_close_at is when this unpaid invoice can close sooner, in Unix seconds, or null. closing: that time has passed, but paying still renews the domain.
+     * early_close_at is when this unpaid invoice can close sooner, in Unix seconds, or null. closing: that time has passed, but the invoice can still be paid.
      * RequestStatus::earlyCancellation() has the words for both.
      * agreement_id is the saved method its service renews with. */
     public static function renewalPayment(int $invoiceId, int $ownerId): ?array

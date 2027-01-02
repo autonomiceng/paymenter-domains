@@ -64,8 +64,8 @@ final class StaffDomainInputs
         $accounts=$release?['accounts'=>self::accounts([...$domains->all(),...$requests]),'invoices'=>self::invoiceStatuses($requests)]:null;
         $inputs=[];
         $cycles=$domains->keyBy('id')->map(fn(Domain $d)=>RenewalCycles::current($d,$operations[$d->id]??collect())->last())->filter();
-        // The alert count shows no renewal, so it doesn't ask.
-        if (!$release) { OperationQueries::loadUnpaid($cycles); }
+        // The alert count shows no payment, so it doesn't ask.
+        if (!$release) { OperationQueries::loadUnpaid([...$cycles->all(),...$domains->pluck('latestAcquisition')->filter()->all()]); }
         $owned=$release?[]:DomainStateInputs::ownedCycles($domains->keyBy('id')->all(),$held->all(),$cycles);
         foreach ($domains as $d) {
             $ops=$operations[$d->id]??collect(); $rows=$open[$d->id]??collect(); $current=$cycles->get($d->id);

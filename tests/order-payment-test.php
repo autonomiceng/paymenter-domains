@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage, DomainSummary, OwnedDomain, StatusPill};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainSummaryStrings, OwnedDomains, PendingOrder};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Staff\{Holdings\DomainDecisions, Holdings\DomainNote, Holdings\DomainQueries, Holdings\StaffDomainInputs, Requests\OperationQueries};
 
 require __DIR__.'/Support/owner-pages.php';
 $norm=static fn(string $html)=>preg_replace('/\s+/',' ',trim(html_entity_decode(strip_tags($html),ENT_QUOTES|ENT_HTML5)));
@@ -222,4 +223,19 @@ same(['credited',0,1200,0],$transferCredit['money'],'The rejected transfer page 
 $row=['id'=>75,'pending'=>false,'text'=>'Not sent. Nothing changed at the registrar.'.Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::TRY_AGAIN];
 same('Not sent. Nothing changed at the registrar. Contact support to make this change.',OwnedDomains::askUs($row,false)['text'],'The row under a setting without Edit asks them to contact us');
 same($row,OwnedDomains::askUs($row,true),'With Edit, the row keeps Try again');
+// Staff don't chase a customer whose payment for a new order was sent and has not cleared. Each word has its own filter, in both lists.
+require_once __DIR__.'/Support/staff-panel.php';$viewer=staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]);
+foreach(['register','transfer'] as $action){
+    $ordered=$new('payment-clearing-'.$action.'-placeholder.com',false,action:$action);
+    Illuminate\Support\Facades\Auth::setUser($viewer); // Checkout signed in the customer.
+    $staffRead=static function()use($ordered):array{
+        $domain=$ordered->domain->fresh();$row=DomainNote::rows(collect([$domain]),StaffDomainInputs::for([$domain]))[$domain->id];
+        return [DomainDecisions::state($row['status'])->label(),$row['status']['label'],DomainDecisions::statusLine($row['status']),DomainNote::short($domain,$row['note']),$row['status']['act'],
+            ...array_merge(...array_map(static fn(string $key)=>[DomainQueries::status(Domain::whereKey($domain->id),[$key])->exists(),OperationQueries::status(Operation::whereKey($ordered->id),[$key])->exists()],['awaiting_payment','payment_processing'])),
+            DomainDecisions::for($domain)['Open invoice']['state']];
+    };
+    same(['Unpaid','Unpaid','Invoice not paid. Customer has not paid the invoice. Not sent yet.',null,false,true,true,false,false,'pending'],$staffRead(),'An unpaid '.$action.' waits for the customer');
+    App\Helpers\ExtensionHelper::addProcessingPayment($ordered->invoice,null,$ordered->amount,'0.00','payment-clearing-'.$action);
+    same(['Payment processing','Payment processing','Waiting for the payment to clear. Not sent yet.',null,false,false,false,true,true,'processing'],$staffRead(),'A '.$action.' with a payment on its way waits for the payment');
+}
 $nativeSuccessful=true;echo "Order payment checks passed.\n";

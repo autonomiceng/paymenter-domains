@@ -90,7 +90,7 @@ final class PageNotice
     /** During contact verification a failed reminder stays beside its review action on Auto-renew. */
     private function reminderOnRow(): bool
     { return isset($this->status['owner'])&&in_array($this->status['alert'],['template_failed','reminder_failed'],true); }
-    public function state(): State { return State::forKey((string)($this->status['key']??''))??State::UnderReview; }
+    public function state(): State { return DomainDecisions::state($this->status); }
     private function suspected(): bool { return DomainNote::suspected($this->d)===true; }
     public function late(): bool { return !DomainDecisions::ended($this->d)&&$this->records['notice']!==null; }
     /** A read that stopped. Its notice stands in the section of what couldn't be read. */

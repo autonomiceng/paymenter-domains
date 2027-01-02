@@ -23,8 +23,7 @@ final class Labels
     public static function requestStatus(\Paymenter\Extensions\Servers\Domains\Models\Operation $op, bool $ordersOff=false, ?StaffGrants $grants=null): array
     {
         $status=RequestStatus::for(RequestStatus::readsAs($op->state,$op->safe_code,$ordersOff));
-        // Lists load these payments first (OperationQueries::loadUnpaid).
-        if ($op->safe_code===null && $op->state==='waiting' && $op->invoice?->status==='pending' && DomainStateInputs::processing($op->invoice->transactions,$op->invoice)) {
+        if (self::paymentProcessing($op)) {
             $status=['label'=>State::PaymentProcessing->label(),'tone'=>'info','reason'=>RequestStatus::PROCESSING,'open_invoice'=>['id'=>(int)$op->invoice_id,'due'=>null]];
         }
         elseif ($op->safe_code===null && ($due=RenewalCycles::early($op))!==null) {
@@ -40,6 +39,9 @@ final class Labels
         if ($op->safe_code!==null && isset(RequestStatus::STATES[$op->state])) { $status['reason']=self::operationReason($op,$grants); }
         return $status;
     }
+    /** The customer's payment was sent and has not cleared. Lists load these payments first (OperationQueries::loadUnpaid). */
+    public static function paymentProcessing(\Paymenter\Extensions\Servers\Domains\Models\Operation $op): bool
+    { return $op->safe_code===null&&$op->state==='waiting'&&$op->invoice?->status==='pending'&&DomainStateInputs::processing($op->invoice->transactions,$op->invoice); }
     public static function action(?string $value): string
     {
         return ['register'=>'Registration','transfer'=>'Transfer','renew'=>'Renewal','nameservers'=>'Nameservers',

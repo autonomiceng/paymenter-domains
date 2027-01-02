@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadState;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, State};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, RequestStatus, State};
 /** What a domain needs, for staff, as one short line under its status. The Domains list and a host's service lists (Contracts\Reads)
  * both take it from here, so they read the same. Pages have the full sentences from PageNotice. */
 final class DomainNote
@@ -36,9 +36,9 @@ final class DomainNote
     private static function note(Domain $d, bool $noAccount, array $status, ?string $sync, ReadState $read): array
     {
         // The short note shows one clause. A general reason like “Order cancelled” would hide the open review.
-        // Unpaid says itself that the invoice waits for the customer.
+        // Unpaid and Payment processing say themselves what the order waits for.
         $noted=match(true){in_array($status['alert']??null,['departure_review','acquisition_late_money'],true)=>[...$status,'reason'=>null],
-            $status['key']==='awaiting_payment'=>[...$status,'reason'=>null,'step'=>$status['step']===StaffDomainStatus::UNPAID?null:$status['step']],default=>$status};
+            in_array($status['key'],['awaiting_payment','payment_processing'],true)=>[...$status,'reason'=>null,'step'=>in_array($status['step'],[StaffDomainStatus::UNPAID,RequestStatus::PROCESSING],true)?null:$status['step']],default=>$status};
         return DomainDecisions::note($noted,$sync,$noAccount,$d,$read);
     }
     /** Alerts that say only that their request waits, which the request's own row says better. Every other alert is about something else, also when it names a request. */

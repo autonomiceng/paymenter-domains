@@ -41,8 +41,11 @@ expect(str_contains($line,\Paymenter\Extensions\Servers\Domains\Admin\Support\Fa
 same(false,isset($shown['invoice']),'The paused renewal invoice is listed once, in Next invoice');
 $day=Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day($invoice->fresh()->due_at);
 Illuminate\Support\Facades\DB::beginTransaction();App\Helpers\ExtensionHelper::addProcessingPayment($invoice,null,$invoice->total,'0.00','paused-renewal-processing');
-$paying=domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$d->id])->html())['due']['text'];Illuminate\Support\Facades\DB::rollBack();
+$paying=domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$d->id])->html())['due']['text'];
+$before=$clock->instant;$clock->instant=new DateTimeImmutable('2027-10-18T06:00:00Z');
+$pastCutoff=strip_tags((string)DomainDecisions::for($d->fresh())['Next invoice']['sub']);$clock->instant=$before;Illuminate\Support\Facades\DB::rollBack();
 same([true,true,false],[str_contains($line,$day),str_contains($paying,'Payment processing'),str_contains($paying,$day)],'A paused renewal names its due day only until a payment is on its way');
+same([true,false],[str_contains($pastCutoff,'Payment processing'),str_contains($pastCutoff,$day)],'Nor does it past the last payment day');
 $billing=staffUser([Staff::VIEW,'admin.invoices.update']);Illuminate\Support\Facades\Auth::setUser($billing);
 same([\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceUrl((int)$invoice->id)],domainPage(Livewire::actingAs($billing)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful()->html())['due']['links'],'The paused Next invoice links the renewal invoice');
 Illuminate\Support\Facades\Auth::setUser($viewer);
