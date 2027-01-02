@@ -121,6 +121,8 @@ The runner uses the suite image's PHP client and a disposable, socket-only Maria
 digest. The Docker context must use a local Unix socket. Keep `TMPDIR` short enough for a 107-byte socket path.
 Tests never pull images. A missing daemon or MariaDB image skips the run (exit 77). An existing PHP launcher
 with `pdo_mysql` can be supplied through `CONVERSION_MARIADB_PHP`.
+`tests/test_staff_plans_mariadb.py` explains every query of the staff domain and request lists and their alert counts
+beside a long history, and fails when one reads most of it. Run it when you change one of those queries.
 Set `DOMAINS_MARIADB_READ_COMMITTED=1` for READ COMMITTED in place of REPEATABLE READ.
 
 ### Screenshots
