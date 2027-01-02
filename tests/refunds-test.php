@@ -17,7 +17,10 @@ $returnedHistory=static function($old,$op)use($ledger):void {
     $actual=$ledger();$transfer=array_pop($actual[2]);
     same($old,$actual,'Original native invoice, items and payments retained');
     same([-PricingRule::minor($op->amount),true],[PricingRule::minor($transfer['amount']),(bool)$transfer['is_credit_transaction']],'Signed credit movement');
-    same(-PricingRule::minor($op->amount),PricingRule::minor(App\Models\Invoice::findOrFail($op->invoice_id)->adjustmentNotes()->sole()->amount),'Exact debt waiver');
+    $note=App\Models\Invoice::findOrFail($op->invoice_id)->adjustmentNotes()->sole();
+    same(-PricingRule::minor($op->amount),PricingRule::minor($note->amount),'Exact debt waiver');
+    // AE Stripe finds the line by these words, and stored notes keep them. It has the same check.
+    same('Waived domain line #'.$op->invoice_item_id,$note->description,'The credit note names its line in the words AE Stripe reads');
 };
 $held = static function (string $name, bool $paid = true) use ($new) { $op=$new($name,$paid); $op->update(['state'=>'held','safe_code'=>'staff_review']); return $op->fresh(); };
 $op=$held('refund-held-placeholder.com'); $before=$credit(); $history=$ledger();
