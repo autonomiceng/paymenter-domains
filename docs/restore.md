@@ -21,11 +21,15 @@ anyone but you, the scheduler and every queue worker. If anything stays unclear,
 
 4. **[Compare the row counts](#compare-the-row-counts)** with the same backup.
 5. **[Check the request records](#check-the-request-records).** A clean result is no permission to go on.
-6. **Reconcile.** Match the original orders, payments, refunds, transfers, expiry dates and waiting jobs with the
+6. **[Turn registrar requests off](#turn-registrar-requests-off)** for every account, before you record or repair
+   anything.
+7. **Reconcile.** Match the original orders, payments, refunds, transfers, expiry dates and waiting jobs with the
    registrars and the gateway, up to now. Settle each sealed or uncertain request from its original order or charge, by
    reading only. Don't send it again, and don't discard or rebuild its history first. Restore missing money and
    purchases through a reviewed repair plan.
-7. **Reopen** with steps 7 to 13 of the [upgrade](release-runbook.md#upgrade), only when every item matches.
+8. **Reopen** with steps 7 to 13 of the [upgrade](release-runbook.md#upgrade), only when every item matches. Just before
+   its step 12 starts a worker, the scheduler or the site, read the saved switches again: every account must still have
+   `0`. In its step 13, review each account's requests and turn on only an account where everything is settled.
 
 The first thing you start again ends the simple restore, even while the site still shows its maintenance page. After any
 new order, credit, payment or registrar request, don't restore again. Stop new work, keep the current database, files
@@ -78,3 +82,26 @@ output:
 After any finding, keep processing paused. Recover the missing rows from the backup that matches this restore, or
 restore again from a complete one, and run the check again. Then check every request it still names before sending
 anything for it.
+
+## Turn registrar requests off
+
+The restored database brings back each account's **Registrar requests** switch as it was in the backup. If it was on, a
+waiting request can be sent as soon as a worker runs, and recording a payment can send a renewal again. Keep the site's
+network access to the registrars [blocked](release-runbook.md#stop-every-call) until every switch is off.
+
+An account that is paused for another reason shows **Off** while its saved switch is still on, and sends again when that
+reason ends. So read the saved switches, not the page. This changes nothing:
+
+```sh
+php artisan tinker --execute="dump(DB::table('domains_accounts')->pluck('processing_enabled', 'server_id')->all());"
+```
+
+It prints each account's server number with `1` for on or `0` for off.
+
+1. Write down which accounts have `1`. Those with `0` were off on purpose, so leave them off when you reopen.
+2. Under **Domains > Settings > Registrars**, open **Registrar requests** for each account with `1`, even if it shows
+   **Off**, and choose **Turn off**.
+3. Run the command again. Go on only when every account has `0`.
+
+If an account keeps `1`, or its page offers only **Turn on**, don't press that. Record nothing, and keep the site, the
+scheduler, the workers and the registrar access closed until you know why.
