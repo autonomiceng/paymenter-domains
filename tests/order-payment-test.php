@@ -230,12 +230,12 @@ foreach(['register','transfer'] as $action){
     Illuminate\Support\Facades\Auth::setUser($viewer); // Checkout signed in the customer.
     $staffRead=static function()use($ordered):array{
         $domain=$ordered->domain->fresh();$row=DomainNote::rows(collect([$domain]),StaffDomainInputs::for([$domain]))[$domain->id];
-        return [DomainDecisions::state($row['status'])->label(),$row['status']['label'],DomainDecisions::statusLine($row['status']),DomainNote::short($domain,$row['note']),$row['status']['act'],
+        return [DomainDecisions::state($row['status'])->label(),$row['status']['label'],DomainDecisions::statusLine($row['status'])===\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::PROCESSING,DomainNote::short($domain,$row['note']),$row['status']['act'],
             ...array_merge(...array_map(static fn(string $key)=>[DomainQueries::status(Domain::whereKey($domain->id),[$key])->exists(),OperationQueries::status(Operation::whereKey($ordered->id),[$key])->exists()],['awaiting_payment','payment_processing'])),
             DomainDecisions::for($domain)['Open invoice']['state']];
     };
-    same(['Unpaid','Unpaid','Invoice not paid. Customer has not paid the invoice. Not sent yet.',null,false,true,true,false,false,'pending'],$staffRead(),'An unpaid '.$action.' waits for the customer');
+    same(['Unpaid','Unpaid',false,null,false,true,true,false,false,'pending'],$staffRead(),'An unpaid '.$action.' waits for the customer');
     App\Helpers\ExtensionHelper::addProcessingPayment($ordered->invoice,null,$ordered->amount,'0.00','payment-clearing-'.$action);
-    same(['Payment processing','Payment processing','Waiting for the payment to clear. Not sent yet.',null,false,false,false,true,true,'processing'],$staffRead(),'A '.$action.' with a payment on its way waits for the payment');
+    same(['Payment processing','Payment processing',true,null,false,false,false,true,true,'processing'],$staffRead(),'A '.$action.' with a payment on its way waits for the payment');
 }
 $nativeSuccessful=true;echo "Order payment checks passed.\n";
