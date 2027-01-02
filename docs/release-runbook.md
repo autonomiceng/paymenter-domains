@@ -9,7 +9,8 @@ data, transfer codes and raw provider replies out of tickets.
 
 ## Verify an upload
 
-Follow [Install](../README.md#install). Paymenter can log a hook failure and still report a successful upload.
+This checks a package that is already uploaded. It uploads nothing and starts nothing, and needs no restart of the queue
+workers. Paymenter can log a hook failure and still report a successful upload.
 Check the Paymenter log for install or upgrade errors. From the Paymenter application directory, run
 
 ```sh
@@ -32,13 +33,14 @@ settle sent requests, payments and refunds go on.
    payment gateway. Confirm that each new schema step is recorded after the earlier ones, that [the
    check](#verify-an-upload) prints `true`, and that every invoice, payment, credit, request and evidence row is
    unchanged. On MariaDB also run the [MariaDB suite](testing.md#mariadb).
-2. **Pause.** Write down the [settings](settings.md) of each account. An upgrade keeps saved values. Turn **Registrar
+2. **Pause.** Write down the [settings](settings.md) of each account and its
+   [saved switch](restore.md#write-down-the-switches). An upgrade keeps saved values. Then turn **Registrar
    requests** off for every account, which stops sales too. Wait until no claim, send, registrar read or Domains job is
    running. Sealed and uncertain requests stay as they are.
 3. **Stop** the scheduler and the queue workers. Put the site in maintenance mode and let only yourself in
    (`php artisan down --secret=<random value>`).
-4. **Back up** the database, the encryption keys and the installed ZIP together, and save the
-   [row counts](restore.md#compare-the-row-counts) with them. Confirm that this backup restores.
+4. **Back up** the database, the encryption keys and the installed ZIP together, and save the [row
+   counts](restore.md#compare-the-row-counts) and the list of switches with them. Confirm that this backup restores.
 5. **Upload once.** Upload the new ZIP over the installed package and keep the server records. Restart PHP alone, so the
    checks below run the new code. The workers and the scheduler stay stopped. On any error go to
    [If the upgrade stops](#if-the-upgrade-stops), not to a second upload.
@@ -58,7 +60,8 @@ settle sent requests, payments and refunds go on.
 12. **Start again.** Rebuild the route cache, restart PHP, start the queue workers and the scheduler, then end
     maintenance mode. From here on the backup is no longer a [simple way back](restore.md).
 13. **Open one account at a time.** [Qualify it](#before-an-account-opens), turn **Registrar requests** on and confirm
-    one checkout before you open the next. Review and release requests held as `write_disabled`.
+    one checkout before you open the next. Review and release requests held as `write_disabled`. Then
+    [check that no account stayed off](restore.md#check-that-no-account-stayed-off).
 
 If a customer's deletion fails after Domains accepted it, run it again until it finishes. Until then that customer
 cannot order or import a domain. Never clear the marker: the first request may still run its DELETE. Finished
@@ -81,7 +84,8 @@ SELECT id, migration FROM migrations WHERE migration LIKE '%domains%' ORDER BY i
 - Any other step error: the step is not recorded, but its changes may remain. Restore the backup from step 4, fix the
   cause and upload again.
 
-Before any restore, settle everything that happened after the backup: see [Restore a backup](restore.md). Never
+To restore, do steps 1 to 7 of [Restore a backup](restore.md#steps). If nothing was open since the backup, you can then
+try again from step 5 above, with everything still stopped. Otherwise go on with that page. Never
 repair tables or migration rows by hand. A first install that stopped part way goes on only with the same package.
 
 ### Remove
