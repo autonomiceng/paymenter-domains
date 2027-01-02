@@ -166,6 +166,21 @@ Before reopening the application, restore the matching database, files and encry
 keys from a backup whose restore has been rehearsed. Verify retained identities, money,
 schema and the catalogue activation receipt before restarting workers.
 
+Then, still before restarting workers, check the request records if the restored package can:
+`php artisan list domains` shows `domains:ledger-check`. An older package does not have it. Skip
+this check there; that is no fault of the restore. The command counts records that contradict
+each other and changes nothing. Read its output, because findings and errors both exit nonzero:
+
+- "Ledger check finished. Records found: 0.": go on.
+- "Ledger check finished." with records found: keep processing paused and check each request
+  with the registrar. Each finding names at most 20 requests, so clearing those does not clear the
+  rest. Run it with `--all` to name every one. A finding never shows that a request was not sent.
+- "Some of these have lost the step that names their request": the command cannot name those
+  requests, even with `--all`. The restore is incomplete. Keep processing paused and restore again
+  from a complete backup, or find the missing steps in one, before sending anything.
+- No "Ledger check finished" line: the command could not run and says nothing about the records.
+  Fix the error it shows and run it again before restarting workers.
+
 The first restarted entry point crosses the simple-restore boundary, even while web
 maintenance is still active. After any new obligation, credit, native write or provider
 request, stop new work, retain current database/files/keys and reconcile an explicit

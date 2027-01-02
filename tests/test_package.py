@@ -31,7 +31,7 @@ class PackageTests(unittest.TestCase):
             receipt = builder.build(ROOT/'Domains', Path(temp))
             with zipfile.ZipFile(Path(temp)/receipt['archive']) as package:
                 self.assertEqual({name for name in package.namelist() if name.startswith('Domains/Console/')},
-                                 {'Domains/Console/ClearNativeExpiry.php', 'Domains/Console/PriceMatch.php'})
+                                 {'Domains/Console/ClearNativeExpiry.php', 'Domains/Console/LedgerCheck.php', 'Domains/Console/PriceMatch.php'})
 
     def test_missing_license_or_development_member_fails(self):
         with tempfile.TemporaryDirectory(prefix='domains-package-boundary-') as temp:
