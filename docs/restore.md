@@ -62,13 +62,19 @@ php artisan domains:ledger-check --all
 It counts records that contradict each other and changes nothing. Findings and errors both exit nonzero, so read the
 output:
 
-- **"Records found: 0"**: continue reconciling, with everything stopped. No version can see a purchase or charge made
-  after the backup, compare anything with a registrar or gateway, or notice an empty table. Some versions also miss rows
+- **"Records found: 0"**: [compare the row counts](#compare-the-row-counts) if you haven't, then continue reconciling
+  with everything stopped. The check can't notice an empty table or a request that lost all its records, or see a
+  purchase or charge made after the backup. It never asks a registrar or gateway. An older version also misses rows
   whose request or domain is gone.
-- **A request or domain is gone, or "lost the step that names their request"**: rows are missing. Staff can't open such
-  a request in the admin panel. Use the numbers it prints to look the rows up in the matching backup. Recover them
-  from there, or restore again from a complete backup, before anything is sent.
-- **Any other finding**: check each request it names with the registrar. Without `--all` it names at most 20 for each
-  finding. A finding never shows that a request was not sent.
+- **"Request numbers to look up in the backup: ..."**: these requests, or their domains, are gone. Staff can't open them
+  in the admin panel. Look the numbers up in the backup that matches this restore.
+- **"Some of these have lost the step that names their request"**: rows are missing and the check has no number for
+  them. The row counts show which table is short.
+- **"Requests: ..."**: check each one with the registrar before anything is sent for it. Without `--all` it names at
+  most 20 for each finding. A finding never shows that a request was not sent.
 - **No "Ledger check finished" line**: it could not run and says nothing about the records. Fix the error and run it
   again.
+
+After any finding, keep processing paused. Recover the missing rows from the backup that matches this restore, or
+restore again from a complete one, and run the check again. Then check every request it still names before sending
+anything for it.
