@@ -5,10 +5,12 @@ declare(strict_types=1);
 require __DIR__.'/mariadb-bootstrap.php';
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\{DB,Schema};
+use Paymenter\Extensions\Servers\Domains\Console\LedgerCheck;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Installation\{FoundationSchema, SchemaVerifier};
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationSchema, OperationWriter, SealTerms, StepKey, Transition};
+use Symfony\Component\Console\Tester\CommandTester;
 
 same(getenv('DB_SOCKET'), DB::connection()->getConfig('unix_socket'), 'Resolved socket belongs to this disposable fixture');
 $database = DB::connection()->getDatabaseName();
@@ -86,6 +88,11 @@ same($second->attemptId, (int) DB::table(OperationSchema::STEPS)->where('id', $f
 $stepIds = DB::table(OperationSchema::STEPS)->where('operation_id', $keyed)->pluck('id');
 same([1, 2], [count($stepIds), DB::table(OperationSchema::ATTEMPTS)->whereIn('step_id', $stepIds)->count()], 'One step with both claims as history');
 DB::purge('second');
+// The ledger check on MariaDB: clean after the writer, and it finds a step that points at a replaced claim.
+$command = new LedgerCheck; $command->setLaravel(app()); $ledger = new CommandTester($command);
+same(0, $ledger->execute([]), 'The ledger check passes the rows the writer made');
+DB::table(OperationSchema::STEPS)->where('id', $first->stepId)->update(['current_attempt_id' => $first->attemptId]);
+same(1, $ledger->execute([]), 'The ledger check finds a pointer to a replaced claim');
 foreach ([$operationId, $keyed] as $id) {
     $steps = DB::table(OperationSchema::STEPS)->where('operation_id', $id)->pluck('id');
     DB::table(OperationSchema::ATTEMPTS)->whereIn('step_id', $steps)->delete();

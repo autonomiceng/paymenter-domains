@@ -290,5 +290,27 @@ try {
     same(Transition::Stale, $in(fn () => $writer->settle($read, 'succeeded', ['order' => '42'])), 'Settlement survives across independent connections');
 } finally { DB::setDefaultConnection('sqlite'); @unlink($file); }
 
+// The ledger check passes every row the writer made above and names the request of each row it never makes.
+$check = static function (): array {
+    $command = new Paymenter\Extensions\Servers\Domains\Console\LedgerCheck; $command->setLaravel(app());
+    $tester = new Symfony\Component\Console\Tester\CommandTester($command); $code = $tester->execute([]);
+    preg_match_all('/: (\d+)(?:\. Requests: ([\d, ]+))?$/m', $tester->getDisplay(), $found, PREG_SET_ORDER);
+    return [$code, array_map(static fn (array $row): array => [(int) $row[1], $row[2] ?? ''], $found)];
+};
+same([0, [[0, ''], [0, ''], [0, '']]], $check(), 'The writer makes no row the ledger check finds');
+$rows = static fn (): string => hash('sha256', json_encode(array_map(static fn (string $table): array => DB::table($table)->orderBy('id')->get()->all(),
+    ['domains_operations', OperationSchema::STEPS, OperationSchema::ATTEMPTS, OperationSchema::EVIDENCE])));
+DB::beginTransaction();
+DB::table(OperationSchema::EVIDENCE)->insert(['operation_id' => $cleanId, 'attempt_id' => $done->attemptId, 'source' => 'registrar_read', 'kind' => 'settlement',
+    'outcome' => 'succeeded', 'authority_key' => hash('sha256', 'misplaced'), 'evidence' => 'x']);
+DB::table(OperationSchema::STEPS)->where('id', $late->stepId)->update(['current_attempt_id' => $done->attemptId]);
+DB::table(OperationSchema::STEPS)->where('id', $third->stepId)->update(['current_attempt_id' => $second->attemptId]);
+DB::table(OperationSchema::ATTEMPTS)->where('id', $spent->attemptId)->update(['mode' => null]);
+$damaged = $rows();
+same([1, [[1, (string) $cleanId], [2, "$id, $lateId"], [1, (string) $spentId]]], $check(),
+    'Misplaced evidence, a pointer to another step or an older attempt, and a seal without a term are each counted with their request');
+same($damaged, $rows(), 'The ledger check changes nothing');
+DB::rollBack();
+
 $nativeSuccessful = true;
 echo "Domains operation writer: claims, seals, grants, replies, reads and evidence passed.\n";

@@ -344,7 +344,7 @@ if($phase==='server-delete'){
             sort($names);
             return $names;
         };
-        $runtime = ['domains:native-expiry', 'domains:price-match'];
+        $runtime = ['domains:ledger-check', 'domains:native-expiry', 'domains:price-match'];
         same($runtime, $commands($production()), 'Only production commands boot from the installed ZIP');
         $demo = (require __DIR__.'/Support/demo-console.php')();
         same([...$runtime, 'domains:test-catalogue', 'domains:test-configure', 'domains:test-enroll', 'domains:test-facts', 'domains:test-prepare',
